@@ -6,7 +6,7 @@ If you want to contribute to Imbo Releaser please follow these guidelines.
 
 PHP 8.3 is the minimum supported version. Use it when verifying compatibility with the minimum platform; features added in PHP 8.4 and later MUST NOT be used while PHP 8.3 remains supported.
 
-The GitHub workflow will run tests / QA against PHP 8.3, 8.4 and 8.5.
+The GitHub workflow runs tests on PHP 8.3 through 8.6. Static analysis and coding style checks run on PHP 8.3, the project's minimum supported version.
 
 Refer to [composer.json](../composer.json) for more requirements.
 

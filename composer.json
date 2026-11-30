@@ -26,20 +26,20 @@
     "ramsey/conventional-commits": "^1.7",
     "symfony/console": "^7.4",
     "symfony/dotenv": "^7.4",
-    "symfony/filesystem": "^7.4",
-    "symfony/process": "^7.4",
-    "twig/twig": "^3.28"
+    "symfony/filesystem": "^7.4.23",
+    "symfony/process": "^7.4.5",
+    "twig/twig": "^3.31.1"
   },
   "require-dev": {
-    "friendsofphp/php-cs-fixer": "^3.95",
-    "imbo/imbo-coding-standard": "^3.0",
-    "phpstan/extension-installer": "^1.4",
-    "phpstan/phpstan": "^2.2",
-    "phpstan/phpstan-deprecation-rules": "^2.0",
-    "phpstan/phpstan-phpunit": "^2.0",
-    "phpstan/phpstan-symfony": "^2.0",
-    "phpunit/phpunit": "^12.5",
-    "symfony/var-dumper": "^7.4"
+    "friendsofphp/php-cs-fixer": "^3.95.32",
+    "imbo/imbo-coding-standard": "^3.0.10",
+    "phpstan/extension-installer": "^1.4.3",
+    "phpstan/phpstan": "^2.3.7",
+    "phpstan/phpstan-deprecation-rules": "^2.0.6",
+    "phpstan/phpstan-phpunit": "^2.1.5",
+    "phpstan/phpstan-symfony": "^2.1.3",
+    "phpunit/phpunit": "^12.5.45",
+    "symfony/var-dumper": "^7.4.24"
   },
   "autoload": {
     "psr-4": {

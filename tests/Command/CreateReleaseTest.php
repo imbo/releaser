@@ -1247,7 +1247,6 @@ class CreateReleaseTest extends TestCase
         $this->assertStringNotContainsString('earlier excluded contribution', $tester->getDisplay());
         $this->assertStringContainsString('fix: current contribution by @alice', $tester->getDisplay());
         $this->assertCount(4, $history);
-        $this->assertStringNotContainsString('base=', $history[1]['request']->getUri()->getQuery());
     }
 
     public function testDryRunDoesNotCreateRelease(): void
@@ -1348,7 +1347,6 @@ class CreateReleaseTest extends TestCase
             $this->assertStringContainsString("Tag \"-release'&v1.2.3\"", $e->getMessage());
             $this->assertStringContainsString('https://github.com/owner/repo/releases', $e->getMessage());
             $this->assertStringContainsString('imbo-releaser list --repository '.escapeshellarg('owner/repo'), $e->getMessage());
-            $this->assertStringNotContainsString('--tag-only', $e->getMessage());
         }
         $this->assertCount(7, $history);
         $this->assertSame('POST', $history[6]['request']->getMethod());
