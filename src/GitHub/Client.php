@@ -228,9 +228,11 @@ final class Client
             throw new ReleaseCreationException(sprintf('Failed to create GitHub release for version "%s", got: "%s"', $version, $this->responseStatus($e)), previous: $e);
         }
 
-        $data = $this->responseToArray($response);
-
-        return Release::fromAPI($data);
+        try {
+            return Release::fromAPI($this->responseToArray($response));
+        } catch (RuntimeException|InvalidArgumentException $e) {
+            throw new ReleaseCreationException(sprintf('Invalid GitHub response when creating release for version "%s".', $version), previous: $e);
+        }
     }
 
     /**
