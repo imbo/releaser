@@ -214,6 +214,10 @@ You can choose a configuration file with the `--config` / `-c` option. Otherwise
 
 Only the first file found is used; settings from different files are not combined. You can keep a personal configuration in your user configuration directory for projects that don't provide their own. A configuration file in the working directory is used instead when present. If none of these files exist, the built-in defaults are used.
 
+Configuration files are executable PHP. Only load files you trust, whether they are discovered automatically or selected with `--config`. The `--repository` option selects the GitHub repository; it does not fetch or select that repository's configuration file.
+
+If a project relies on custom release logic, pass its configuration file explicitly with `--config`. Use an absolute path to select the same file regardless of your working directory.
+
 ## Authentication
 
 Imbo Releaser requires a GitHub API token to interact with the GitHub API. It looks for a token in the following places, in order:
