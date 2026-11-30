@@ -75,3 +75,26 @@ Use [conventional commits](https://www.conventionalcommits.org/) for all commits
 Remember to install the dependencies first, otherwise the hook will not work. You can also run the script manually to validate your commit message:
 
     php scripts/conventional-commit-msg.php "feat: add an export command"
+
+## Maintainer release procedure
+
+If dependency updates are intended for the release, update them deliberately and review the lockfile changes before committing them:
+
+```bash
+composer update
+git diff -- composer.json composer.lock
+```
+
+Before creating a release of Imbo Releaser, verify the release commit with:
+
+```bash
+composer validate --strict
+composer run ci
+```
+
+Install the candidate in a clean Composer project using both supported installation modes, then verify that `imbo-releaser --help`, `imbo-releaser --version`, and an authenticated API command work:
+
+```bash
+composer global require imbo/releaser:<version>
+composer require --dev imbo/releaser:<version>
+```
