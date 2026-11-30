@@ -1301,6 +1301,8 @@ class CreateReleaseTest extends TestCase
         yield 'lost response' => ['failure' => new ConnectException('Response connection lost', new Request('POST', '/repos/owner/repo/releases'))];
         yield 'server error' => ['failure' => new Response(503)];
         yield 'rejected request' => ['failure' => new Response(422)];
+        yield 'malformed success response' => ['failure' => new Response(201, [], '{')];
+        yield 'incomplete success response' => ['failure' => new Response(201, [], '{}')];
     }
 
     #[DataProvider('releaseCreationFailureProvider')]
