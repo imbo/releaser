@@ -64,7 +64,7 @@ imbo-releaser create --no-interaction --no-edit --repository owner/repo --branch
 imbo-releaser create --help
 ```
 
-This command calculates the next version, generates release notes from the pull requests merged since the previous release, and creates an annotated Git tag and a GitHub release. By default it opens your editor so you can review and adjust the release notes, and asks for confirmation before anything is created.
+This command calculates the next version, generates release notes from the pull requests merged since the previous release, and creates an annotated Git tag and a GitHub release. By default it opens your editor so you can review and adjust the release notes, and asks for confirmation before anything is created. At the confirmation prompt, pressing Enter accepts the default (Yes), but closing stdin without an answer aborts the release. Pass `--no-interaction` to skip confirmation in automation.
 
 Before fetching pull requests, the application resolves the selected branch to a commit identifier. Release calculation and tag creation use this same snapshot, even if the branch advances while you review the notes. Changes merged after the snapshot are left for a later release. This also applies to dry runs, but a separate `create` invocation resolves a new snapshot.
 

@@ -691,7 +691,7 @@ class CreateReleaseTest extends TestCase
         );
         $command = $this->createCommand($guzzleClient);
         $commandTester = new CommandTester($command);
-        $commandTester->setInputs(['owner/repo', 'main']);
+        $commandTester->setInputs(['owner/repo', 'main', '']); // Press Enter to accept the default.
         $commandTester->execute(['--no-edit' => true]);
         $this->assertSame(CreateRelease::SUCCESS, $commandTester->getStatusCode());
     }
@@ -1353,7 +1353,20 @@ class CreateReleaseTest extends TestCase
         $this->assertSame('/repos/owner/repo/releases', $history[6]['request']->getRequestTarget());
     }
 
-    public function testUserDeclinesConfirmation(): void
+    /**
+     * @return iterable<string,array{answers:list<string>}>
+     */
+    public static function unconfirmedReleaseProvider(): iterable
+    {
+        yield 'explicit refusal' => ['answers' => ['no']];
+        yield 'closed input' => ['answers' => []];
+    }
+
+    /**
+     * @param list<string> $answers
+     */
+    #[DataProvider('unconfirmedReleaseProvider')]
+    public function testAbortsWithoutConfirmation(array $answers): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
@@ -1370,7 +1383,7 @@ class CreateReleaseTest extends TestCase
         );
         $command = $this->createCommand($guzzleClient);
         $commandTester = new CommandTester($command);
-        $commandTester->setInputs(['no']);
+        $commandTester->setInputs($answers);
         $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true]);
 
         $this->assertSame(CreateRelease::ABORTED, $commandTester->getStatusCode());

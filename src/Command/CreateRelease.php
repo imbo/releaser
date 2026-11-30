@@ -14,12 +14,13 @@ use ImboReleaser\GitHub\Repository;
 use ImboReleaser\TemplateData;
 use ImboReleaser\Version;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Exception\MissingInputException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
-use Symfony\Component\Console\Question\ConfirmationQuestion;
+use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -29,6 +30,7 @@ use Twig\Loader\FilesystemLoader;
 
 use function count;
 use function dirname;
+use function is_string;
 use function sprintf;
 use function usort;
 
@@ -289,14 +291,14 @@ class CreateRelease extends BaseCommand
             return self::SUCCESS;
         }
 
-        $question = new ConfirmationQuestion(sprintf(
+        $prompt = sprintf(
             'You are about to create the %s "%s" for tag "%s" in repository "%s". Do you want to continue? (Y/n)',
             $releaseType,
             $name,
             $nextVersion,
             $repository,
-        ), true);
-        if ($input->isInteractive() && !(new QuestionHelper())->ask($input, $output, $question)) {
+        );
+        if (!$this->confirmRelease($input, $output, $prompt)) {
             $output->writeln('Aborting.');
 
             return self::ABORTED;
@@ -311,6 +313,23 @@ class CreateRelease extends BaseCommand
         $output->writeln(sprintf('Release created: <info>%s</info>', $release->htmlUrl));
 
         return self::SUCCESS;
+    }
+
+    private function confirmRelease(InputInterface $input, OutputInterface $output, string $prompt): bool
+    {
+        if (!$input->isInteractive()) {
+            return true;
+        }
+
+        // A blank line reaches the normalizer with the null default; EOF throws instead.
+        $question = (new Question($prompt, null))
+            ->setNormalizer(static fn (mixed $answer): bool => null === $answer || (is_string($answer) && 1 === preg_match('/^y/i', $answer)));
+
+        try {
+            return true === (new QuestionHelper())->ask($input, $output, $question);
+        } catch (MissingInputException) {
+            return false;
+        }
     }
 
     /**
