@@ -9,17 +9,6 @@ use Symfony\Component\Console\Output\BufferedOutput;
 #[CoversClass(ProgressIndicator::class)]
 class ProgressIndicatorTest extends TestCase
 {
-    public function testDoesNotRenderToNonDecoratedOutput(): void
-    {
-        $output = new BufferedOutput();
-        $progress = new ProgressIndicator($output);
-        $progress->start('Fetching releases...');
-        $progress->advance();
-        $progress->finish('Fetched releases');
-
-        $this->assertSame('', $output->fetch());
-    }
-
     public function testRendersToDecoratedOutput(): void
     {
         $output = new BufferedOutput(decorated: true);

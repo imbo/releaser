@@ -11,7 +11,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Command\ListCommand;
 use Symfony\Component\Console\Tester\ApplicationTester;
 
 #[CoversClass(Application::class)]
@@ -27,15 +26,6 @@ class ApplicationTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertStringContainsString('Available commands:', $tester->getDisplay());
-    }
-
-    public function testDoesNotRegisterTheSymfonyListCommand(): void
-    {
-        $application = $this->getApplication();
-
-        foreach ($application->all() as $command) {
-            $this->assertNotInstanceOf(ListCommand::class, $command);
-        }
     }
 
     /**

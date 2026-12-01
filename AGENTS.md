@@ -44,6 +44,13 @@ Run from repository root:
 
 Run `composer run ci` after making changes.
 
+## Commit messages
+
+- Use a Conventional Commit subject of at most 50 characters, including the
+  type and any scope.
+- If a body is needed, leave one blank line after the subject and wrap the
+  body at 72 characters per line.
+
 ## Coding conventions
 
 - Keep `declare(strict_types=1);` in PHP files.

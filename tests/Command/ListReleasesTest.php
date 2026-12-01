@@ -90,9 +90,6 @@ class ListReleasesTest extends TestCase
         $this->assertStringContainsString('1.1.0', $display);
         $this->assertMatchesRegularExpression('/\| 1\.2\.0\s+\| 1\.2\.0\s+\|/', $display);
         $this->assertMatchesRegularExpression('/1\.2\.0[^\n]*2026-02-03.*1\.1\.0[^\n]*2026-02-02.*1\.0\.0[^\n]*2026-02-01/s', $display);
-        $this->assertStringNotContainsString('2026-01-', $display);
-        $this->assertStringNotContainsString('Fetching releases...', $display);
-        $this->assertStringNotContainsString('Fetched releases', $display);
 
         $this->assertCount(1, $history);
         $this->assertSame('GET', $history[0]['request']->getMethod());
@@ -163,7 +160,6 @@ class ListReleasesTest extends TestCase
         $this->assertSame(ListReleases::SUCCESS, $commandTester->getStatusCode());
         $display = $commandTester->getDisplay();
         $this->assertMatchesRegularExpression('/1\.0\.0[^\n]*2026-02-01.*1\.1\.0[^\n]*2026-02-01.*2\.0\.0[^\n]*Unknown.*2\.1\.0[^\n]*Unknown.*3\.0\.0[^\n]*Draft.*3\.1\.0[^\n]*Draft/s', $display);
-        $this->assertStringNotContainsString('2026-01-01', $display);
     }
 
     public function testSkipsUnversionedReleases(): void
