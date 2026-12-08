@@ -38,6 +38,45 @@ class ClientTest extends TestCase
         $this->assertSame([], $tags);
     }
 
+    public function testLoadsAdditionalLabelPagesForPullRequests(): void
+    {
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            $this->pullRequestsResponse([[
+                'number' => 42, 'author' => ['__typename' => 'Bot', 'login' => 'dependabot'],
+                'title' => 'fix: update a dependency', 'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'mergeSha'],
+                'labels' => ['nodes' => [['name' => 'dependencies']], 'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'next-label-page']],
+            ]]),
+            new Response(200, [], $this->json(['data' => ['repository' => ['pullRequest' => [
+                'labels' => ['nodes' => [['name' => 'skip-release']], 'pageInfo' => ['hasNextPage' => false]],
+            ]]]])),
+        );
+
+        $pullRequests = iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(Repository::fromString('owner/repo')));
+
+        $this->assertCount(1, $pullRequests);
+        $this->assertSame('mergeSha', $pullRequests[0]->mergeCommitSha);
+        $this->assertSame('dependabot[bot]', $pullRequests[0]->user->login);
+        $this->assertSame(['dependencies', 'skip-release'], $pullRequests[0]->labels);
+        $this->assertCount(2, $history);
+        $this->assertStringContainsString('labels(first: 100)', (string) $history[0]['request']->getBody());
+        $this->assertStringContainsString('query PullRequestLabels', (string) $history[1]['request']->getBody());
+        $this->assertStringContainsString('"number":42,"cursor":"next-label-page"', (string) $history[1]['request']->getBody());
+    }
+
+    public function testRejectsPartialGraphQLResultsWhenListingPullRequests(): void
+    {
+        [$guzzleClient] = $this->getGuzzleClient(new Response(200, [], $this->json([
+            'data' => ['repository' => ['pullRequests' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false]]]],
+            'errors' => [['message' => 'Resource not accessible by integration']],
+        ])));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Failed to query pull requests for "owner/repo": Resource not accessible by integration');
+
+        iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(Repository::fromString('owner/repo')));
+    }
+
     public function testTagDeletionTargetsTheExactRepositoryPath(): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(new Response(204));
@@ -137,19 +176,19 @@ class ClientTest extends TestCase
     public function testGetAllMergedPullRequests(): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
-            new Response(200, [], $this->json([
+            $this->pullRequestsResponse([
                 // should be included
-                ['number' => 4, 'user' => ['login' => 'some-user'], 'title' => 'some title', 'merged_at' => '2026-01-02T00:00:00Z', 'base' => ['ref' => 'main']],
+                ['number' => 4, 'author' => ['login' => 'some-user'], 'title' => 'some title', 'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => 'main'],
 
                 // skipped because of missing merged_at
-                ['number' => 3, 'user' => ['login' => 'some-user'], 'title' => 'some title', 'merged_at' => null, 'base' => ['ref' => 'main']],
+                ['number' => 3, 'author' => ['login' => 'some-user'], 'title' => 'some title', 'mergedAt' => null, 'baseRefName' => 'main'],
 
                 // should be included
-                ['number' => 2, 'user' => ['login' => 'some-user'], 'title' => 'some title', 'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => 'main']],
+                ['number' => 2, 'author' => ['login' => 'some-user'], 'title' => 'some title', 'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main'],
 
                 // skipped because of missing merged_at
-                ['number' => 1, 'user' => ['login' => 'some-user'], 'title' => 'some title', 'merged_at' => null, 'base' => ['ref' => 'main']],
-            ])), // pull requests
+                ['number' => 1, 'author' => ['login' => 'some-user'], 'title' => 'some title', 'mergedAt' => null, 'baseRefName' => 'main'],
+            ]), // pull requests
         );
 
         $client = new Client($guzzleClient);
@@ -160,26 +199,30 @@ class ClientTest extends TestCase
         $this->assertSame(2, $pullRequests[1]->number);
 
         $this->assertCount(1, $history);
-        $this->assertSame('/repos/owner/repo/pulls?state=closed&sort=created&direction=desc&per_page=100', (string) $history[0]['request']->getUri());
+        $request = $history[0]['request'];
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('/graphql', $request->getRequestTarget());
+        $this->assertStringContainsString('states: MERGED, orderBy: {field: CREATED_AT, direction: DESC}', (string) $request->getBody());
+        $this->assertStringContainsString('mergeCommit { oid }', (string) $request->getBody());
     }
 
     public function testGetAllMergedPullRequestsAcrossBranches(): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
-            new Response(200, ['Link' => '</pulls?page=2>; rel="next"'], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 2,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'Not a Conventional Commit',
-                'merged_at' => '2024-02-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests (page 1)
-            new Response(200, [], $this->json([[
+                'mergedAt' => '2024-02-01T00:00:00Z',
+                'baseRefName' => 'main',
+            ]], 'next-pr-page'), // pull requests (page 1)
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'fix: earlier contribution',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => '1.x'],
-            ]])), // pull requests (page 2)
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => '1.x',
+            ]]), // pull requests (page 2)
         );
 
         $pullRequests = iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(new Repository('owner', 'repo')));
@@ -188,8 +231,10 @@ class ClientTest extends TestCase
         $this->assertSame('main', $pullRequests[0]->baseRef);
         $this->assertSame('1.x', $pullRequests[1]->baseRef);
         $this->assertCount(2, $history);
-        $this->assertSame('/repos/owner/repo/pulls?state=closed&sort=created&direction=desc&per_page=100', (string) $history[0]['request']->getUri());
-        $this->assertSame('/pulls?page=2', (string) $history[1]['request']->getUri());
+        $this->assertSame('/graphql', $history[0]['request']->getRequestTarget());
+        $this->assertSame('/graphql', $history[1]['request']->getRequestTarget());
+        $this->assertStringContainsString('"variables":{"owner":"owner","name":"repo","cursor":null}', (string) $history[0]['request']->getBody());
+        $this->assertStringContainsString('"variables":{"owner":"owner","name":"repo","cursor":"next-pr-page"}', (string) $history[1]['request']->getBody());
     }
 
     public function testFetchPaginatedWithErrorResponse(): void
@@ -678,10 +723,10 @@ class ClientTest extends TestCase
     public function testGetAllMergedPullRequestsSkipsDrafts(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(
-            new Response(200, [], $this->json([
-                ['number' => 1, 'user' => ['login' => 'user1'], 'title' => 'feat: new feature', 'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => 'main'], 'draft' => true],
-                ['number' => 2, 'user' => ['login' => 'user2'], 'title' => 'fix: a bug', 'merged_at' => '2026-01-02T00:00:00Z', 'base' => ['ref' => 'main'], 'draft' => false],
-            ])), // pull requests
+            $this->pullRequestsResponse([
+                ['number' => 1, 'author' => ['login' => 'user1'], 'title' => 'feat: new feature', 'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main', 'isDraft' => true],
+                ['number' => 2, 'author' => ['login' => 'user2'], 'title' => 'fix: a bug', 'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => 'main', 'isDraft' => false],
+            ]), // pull requests
         );
 
         $pullRequests = iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(new Repository('owner', 'repo')));
@@ -693,10 +738,10 @@ class ClientTest extends TestCase
     public function testGetAllMergedPullRequestsSkipsMissingUser(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(
-            new Response(200, [], $this->json([
-                ['number' => 1, 'user' => null, 'title' => 'feat: new feature', 'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => 'main']],
-                ['number' => 2, 'user' => ['login' => 'user2'], 'title' => 'fix: a bug', 'merged_at' => '2026-01-02T00:00:00Z', 'base' => ['ref' => 'main']],
-            ])), // pull requests
+            $this->pullRequestsResponse([
+                ['number' => 1, 'author' => null, 'title' => 'feat: new feature', 'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main'],
+                ['number' => 2, 'author' => ['login' => 'user2'], 'title' => 'fix: a bug', 'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => 'main'],
+            ]), // pull requests
         );
 
         $pullRequests = iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(new Repository('owner', 'repo')));

@@ -31,6 +31,33 @@ trait TestHttpClientTrait
     }
 
     /**
+     * @param list<array<string,mixed>> $nodes
+     */
+    private function pullRequestsResponse(array $nodes, ?string $nextCursor = null): Response
+    {
+        $defaults = [
+            'isDraft' => false,
+            'mergeCommit' => null,
+            'labels' => [
+                'nodes' => [],
+                'pageInfo' => [
+                    'hasNextPage' => false,
+                    'endCursor' => null,
+                ],
+            ],
+        ];
+        $nodes = array_map(
+            static fn (array $node): array => array_replace($defaults, $node),
+            $nodes,
+        );
+
+        return new Response(200, [], $this->json(['data' => ['repository' => ['pullRequests' => [
+            'nodes' => $nodes,
+            'pageInfo' => ['hasNextPage' => null !== $nextCursor, 'endCursor' => $nextCursor],
+        ]]]]));
+    }
+
+    /**
      * @param array<mixed> $data
      */
     private function json(array $data): string
