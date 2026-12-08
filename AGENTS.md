@@ -88,4 +88,5 @@ Run `composer run ci` after making changes.
 1. Update source in `src/` with minimal surface-area changes.
 2. Add/adjust tests in `tests/`.
 3. Run relevant checks (`composer test`, `composer sa`, `composer cs`).
-4. Update `README.md` when user-facing behavior or configuration changes.
+4. Update documentation only when a change affects how users install, configure, or use the CLI. Leave documentation unchanged for internal implementation changes unless explicitly requested.
+5. Put detailed usage and configuration changes in the relevant file under `docs/`. Change `README.md` only if its overview, requirements, installation, or quick-start instructions would otherwise be inaccurate or incomplete.

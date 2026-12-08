@@ -60,11 +60,11 @@ class CreateReleaseTest extends TestCase
         $commits = [['sha' => 'merge1']];
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => $title,
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => $branch],
-                'merge_commit_sha' => 'merge1',
-            ]])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => $title,
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => $branch,
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
             new Response(200, [], $this->json(null === $current ? [] : [['name' => $current, 'commit' => ['sha' => 'tagSha']]])),
             new Response(200, [], $this->json(null === $current ? $commits : ['commits' => $commits])),
         );
@@ -81,7 +81,7 @@ class CreateReleaseTest extends TestCase
         } finally {
             $this->assertCount(4, $history);
             foreach ($history as $transaction) {
-                $this->assertSame('GET', $transaction['request']->getMethod());
+                $this->assertSame('/graphql' === $transaction['request']->getRequestTarget() ? 'POST' : 'GET', $transaction['request']->getMethod());
             }
         }
     }
@@ -108,13 +108,13 @@ class CreateReleaseTest extends TestCase
             $expected = $versions[$number];
             $tags[] = ['name' => $current, 'commit' => ['sha' => 'tagSha'.$number]];
             $pullRequests[] = [
-                'number' => $number, 'user' => ['login' => 'alice'], 'title' => $title.' '.$number,
-                'merged_at' => '2026-01-0'.$number.'T00:00:00Z', 'base' => ['ref' => $branch],
-                'merge_commit_sha' => 'merge'.$number,
+                'number' => $number, 'author' => ['login' => 'alice'], 'title' => $title.' '.$number,
+                'mergedAt' => '2026-01-0'.$number.'T00:00:00Z', 'baseRefName' => $branch,
+                'mergeCommit' => ['oid' => 'merge'.$number],
             ];
             [$guzzleClient, $history] = $this->getGuzzleClient(
                 new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha'.$number]])),
-                new Response(200, [], $this->json($pullRequests)),
+                $this->pullRequestsResponse($pullRequests),
                 new Response(200, [], $this->json($tags)),
                 new Response(200, [], $this->json(['commits' => [['sha' => 'merge'.$number]]])),
                 new Response(201, [], $this->json(['sha' => 'newTagSha'])),
@@ -160,11 +160,11 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => 'feat: add export',
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => '1.2.x'],
-                'merge_commit_sha' => 'merge1',
-            ]])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add export',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => '1.2.x',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
             new Response(200, [], $this->json([])),
             new Response(200, [], $this->json([['sha' => 'merge1']])),
         );
@@ -184,11 +184,11 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => 'fix: a bug',
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => '1.2.x'],
-                'merge_commit_sha' => 'merge1',
-            ]])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'fix: a bug',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => '1.2.x',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
             new Response(200, [], $this->json([
                 ['name' => 'v1.2.3', 'commit' => ['sha' => 'tagSha']],
                 ['name' => 'v1.2.4-rc.1', 'commit' => ['sha' => 'rcSha']],
@@ -212,11 +212,11 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => 'feat!: breaking change',
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => '1.x'],
-                'merge_commit_sha' => 'merge1',
-            ]])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat!: breaking change',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => '1.x',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
             new Response(200, [], $this->json([['name' => 'v1.2.3', 'commit' => ['sha' => 'tagSha']]])),
             new Response(200, [], $this->json(['commits' => [['sha' => 'merge1']]])),
         );
@@ -254,21 +254,21 @@ class CreateReleaseTest extends TestCase
                 return new Response(200, [], $this->json(['commit' => ['sha' => $branchHead]]));
             }
 
-            if ('/repos/owner/repo/pulls?state=closed&sort=created&direction=desc&per_page=100' === $url) {
+            if ('/graphql' === $url) {
                 // A breaking change merges after the snapshot, but before PRs are fetched.
                 $branchHead = 'laterSha';
 
-                return new Response(200, [], $this->json([[
-                    'number' => 2, 'user' => ['login' => 'bob'],
+                return $this->pullRequestsResponse([[
+                    'number' => 2, 'author' => ['login' => 'bob'],
                     'title' => 'feat!: later breaking change',
-                    'merged_at' => '2026-01-03T00:00:00Z', 'base' => ['ref' => 'main'],
-                    'merge_commit_sha' => 'laterSha',
+                    'mergedAt' => '2026-01-03T00:00:00Z', 'baseRefName' => 'main',
+                    'mergeCommit' => ['oid' => 'laterSha'],
                 ], [
-                    'number' => 1, 'user' => ['login' => 'alice'],
+                    'number' => 1, 'author' => ['login' => 'alice'],
                     'title' => 'fix: reviewed fix',
-                    'merged_at' => '2026-01-02T00:00:00Z', 'base' => ['ref' => 'main'],
-                    'merge_commit_sha' => 'snapshotSha',
-                ]]));
+                    'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => 'main',
+                    'mergeCommit' => ['oid' => 'snapshotSha'],
+                ]]);
             }
 
             if ('/repos/owner/repo/tags?per_page=100' === $url) {
@@ -345,14 +345,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => 'feat: later feature',
-                'merged_at' => '2026-01-02T00:00:00Z', 'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'laterSha',
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: later feature',
+                'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'laterSha'],
             ], [
-                'number' => 2, 'user' => ['login' => 'bob'], 'title' => 'fix: missing merge commit',
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => 'main'],
-            ]])),
+                'number' => 2, 'author' => ['login' => 'bob'], 'title' => 'fix: missing merge commit',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+            ]]),
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'snapshotSha']])), // snapshot commits
         );
@@ -363,10 +363,8 @@ class CreateReleaseTest extends TestCase
         try {
             $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true], ['interactive' => false, 'verbosity' => OutputInterface::VERBOSITY_VERBOSE]);
         } finally {
-            $this->assertCount(4, $history);
-            foreach ($history as $transaction) {
-                $this->assertSame('GET', $transaction['request']->getMethod());
-            }
+            $this->assertSame(['GET', 'POST', 'GET', 'GET'], array_map(static fn (array $transaction): string => $transaction['request']->getMethod(), iterator_to_array($history)));
+            $this->assertSame('/graphql', $history[1]['request']->getRequestTarget());
             $this->assertStringContainsString('Skipping pull request #1: its merge commit is not reachable from branch snapshot "snapshotSha".', $tester->getDisplay());
             $this->assertStringContainsString('Skipping pull request #2: GitHub did not provide a merge commit ID.', $tester->getDisplay());
         }
@@ -384,16 +382,16 @@ class CreateReleaseTest extends TestCase
         foreach (['FEAT: uppercase feature', 'Feat: mixed-case feature', 'FIX: uppercase fix', 'custom: custom change'] as $index => $title) {
             $prs[] = [
                 'number' => $index + 1,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => $title,
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge'.$index,
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge'.$index],
             ];
         }
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json($prs)), // pull requests
+            $this->pullRequestsResponse($prs), // pull requests
             new Response(200, [], $this->json([['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']]])), // tags
             new Response(200, [], $this->json(['commits' => [['sha' => 'merge0'], ['sha' => 'merge1'], ['sha' => 'merge2'], ['sha' => 'merge3']]])), // commits since the tag
         );
@@ -413,9 +411,9 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([
+            $this->pullRequestsResponse([
                 [
-                    'number' => 1, 'user' => ['login' => 'alice'],
+                    'number' => 1, 'author' => ['login' => 'alice'],
                     'title' => 'feat(API)!: replace the client',
                     'body' => <<<BODY
                     BREAKING CHANGE: Use `NewClient<T>` instead.
@@ -425,25 +423,25 @@ class CreateReleaseTest extends TestCase
 
                     Refs: #42
                     BODY,
-                    'merged_at' => '2024-01-01T00:00:00Z', 'base' => ['ref' => 'main'], 'merge_commit_sha' => 'merge1',
+                    'mergedAt' => '2024-01-01T00:00:00Z', 'baseRefName' => 'main', 'mergeCommit' => ['oid' => 'merge1'],
                 ],
                 [
-                    'number' => 2, 'user' => ['login' => 'bob'],
+                    'number' => 2, 'author' => ['login' => 'bob'],
                     'title' => 'fix: remove the old option',
                     'body' => 'BREAKING-CHANGE: Use the replacement option.',
-                    'merged_at' => '2024-01-02T00:00:00Z', 'base' => ['ref' => 'main'], 'merge_commit_sha' => 'merge2',
+                    'mergedAt' => '2024-01-02T00:00:00Z', 'baseRefName' => 'main', 'mergeCommit' => ['oid' => 'merge2'],
                 ],
                 [
-                    'number' => 3, 'user' => ['login' => 'bob'],
+                    'number' => 3, 'author' => ['login' => 'bob'],
                     'title' => 'fix!: remove deprecated behavior',
-                    'merged_at' => '2024-01-03T00:00:00Z', 'base' => ['ref' => 'main'], 'merge_commit_sha' => 'merge3',
+                    'mergedAt' => '2024-01-03T00:00:00Z', 'baseRefName' => 'main', 'mergeCommit' => ['oid' => 'merge3'],
                 ],
                 [
-                    'number' => 4, 'user' => ['login' => 'bob'],
+                    'number' => 4, 'author' => ['login' => 'bob'],
                     'title' => 'fix(cache): correct expiry',
-                    'merged_at' => '2024-01-04T00:00:00Z', 'base' => ['ref' => 'main'], 'merge_commit_sha' => 'merge4',
+                    'mergedAt' => '2024-01-04T00:00:00Z', 'baseRefName' => 'main', 'mergeCommit' => ['oid' => 'merge4'],
                 ],
-            ])), // pull requests
+            ]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1'], ['sha' => 'merge2'], ['sha' => 'merge3'], ['sha' => 'merge4']])), // snapshot commits
             new Response(201, [], $this->json(['sha' => 'tagSha'])), // tag object creation
@@ -542,14 +540,14 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'develop'],
             ])), // branches
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 123,
-                'user' => ['login' => 'johndoe'],
-                'merged_at' => '2024-01-01T00:00:00Z',
+                'author' => ['login' => 'johndoe'],
+                'mergedAt' => '2024-01-01T00:00:00Z',
                 'title' => 'feat: support `Map<K, V>` & "quoted values"',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'nightly', 'commit' => ['sha' => 'nightlySha']],
                 ['name' => 'v0.1.0-rc.1', 'commit' => ['sha' => 'releaseCandidateSha']],
@@ -583,8 +581,8 @@ class CreateReleaseTest extends TestCase
         $this->assertSame('/repos/owner/repo/branches/main', $req->getUri()->getPath());
 
         $req = $history[2]['request'];
-        $this->assertSame('GET', $req->getMethod());
-        $this->assertSame('/repos/owner/repo/pulls', $req->getUri()->getPath());
+        $this->assertSame('POST', $req->getMethod());
+        $this->assertSame('/graphql', $req->getUri()->getPath());
 
         $req = $history[3]['request'];
         $this->assertSame('GET', $req->getMethod());
@@ -670,14 +668,14 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'v2.x'],
             ])), // branches
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 123,
-                'user' => ['login' => 'johndoe'],
-                'merged_at' => '2024-01-01T00:00:00Z',
+                'author' => ['login' => 'johndoe'],
+                'mergedAt' => '2024-01-01T00:00:00Z',
                 'title' => 'feat: add new feature',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
             new Response(201, [], $this->json(['sha' => 'tagSha'])), // tag object creation
@@ -700,7 +698,7 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([])), // pull requests
+            $this->pullRequestsResponse([]), // pull requests
         );
         $command = $this->createCommand($guzzleClient);
         $commandTester = new CommandTester($command);
@@ -719,13 +717,13 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+            ]]), // pull requests
         );
         $command = $this->createCommand($guzzleClient, $config);
         $commandTester = new CommandTester($command);
@@ -749,13 +747,13 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'New feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+            ]]), // pull requests
         );
         $command = $this->createCommand($guzzleClient, $config);
         $commandTester = new CommandTester($command);
@@ -773,14 +771,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: old feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'merge_commit_sha' => 'tagsha',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'mergeCommit' => ['oid' => 'tagsha'],
+                'baseRefName' => 'main',
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -803,33 +801,33 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([
+            $this->pullRequestsResponse([
                 [
                     'number' => 3,
-                    'user' => ['login' => 'alice'],
+                    'author' => ['login' => 'alice'],
                     'title' => 'fix: new fix',
-                    'merged_at' => '2024-01-01T00:00:00Z',
-                    'merge_commit_sha' => 'newFixSha',
-                    'base' => ['ref' => 'main'],
+                    'mergedAt' => '2024-01-01T00:00:00Z',
+                    'baseRefName' => 'main',
+                    'mergeCommit' => ['oid' => 'newFixSha'],
                 ],
                 [
                     'number' => 2,
-                    'user' => ['login' => 'bob'],
+                    'author' => ['login' => 'bob'],
                     'title' => 'fix: fix with an earlier timestamp',
-                    'merged_at' => '2023-12-31T23:59:59Z',
-                    'merge_commit_sha' => 'earlierFixSha',
-                    'base' => ['ref' => 'main'],
+                    'mergedAt' => '2023-12-31T23:59:59Z',
+                    'baseRefName' => 'main',
+                    'mergeCommit' => ['oid' => 'earlierFixSha'],
                 ],
                 [
                     'number' => 1,
-                    'user' => ['login' => 'alice'],
+                    'author' => ['login' => 'alice'],
                     'title' => 'feat!: already released breaking change',
                     // GitHub recorded the merge one second after the tagged commit.
-                    'merged_at' => '2024-01-01T00:00:01Z',
-                    'merge_commit_sha' => 'tagsha',
-                    'base' => ['ref' => 'main'],
+                    'mergedAt' => '2024-01-01T00:00:01Z',
+                    'baseRefName' => 'main',
+                    'mergeCommit' => ['oid' => 'tagsha'],
                 ],
-            ])), // pull requests
+            ]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -851,6 +849,7 @@ class CreateReleaseTest extends TestCase
         $this->assertStringNotContainsString('@alice made their first contribution', $display);
         $this->assertStringContainsString('@bob made their first contribution', $display);
         $this->assertCount(4, $history);
+        $this->assertSame('/graphql', $history[1]['request']->getRequestTarget());
         $this->assertSame('/repos/owner/repo/compare/tagsha...branchSha?per_page=100', (string) $history[3]['request']->getUri());
     }
 
@@ -858,14 +857,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 84,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'feat!: already released change',
-                'merged_at' => '2026-09-11T05:44:09Z',
-                'merge_commit_sha' => 'tagsha',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'mergedAt' => '2026-09-11T05:44:09Z',
+                'mergeCommit' => ['oid' => 'tagsha'],
+                'baseRefName' => 'main',
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -883,7 +882,7 @@ class CreateReleaseTest extends TestCase
         } finally {
             $this->assertCount(4, $history);
             foreach ($history as $transaction) {
-                $this->assertSame('GET', $transaction['request']->getMethod());
+                $this->assertSame('/graphql' === $transaction['request']->getRequestTarget() ? 'POST' : 'GET', $transaction['request']->getMethod());
             }
         }
     }
@@ -892,27 +891,27 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'feat!: change with null SHA',
-                'merged_at' => '2024-01-02T00:00:00Z',
-                'merge_commit_sha' => null,
-                'base' => ['ref' => 'main'],
+                'mergedAt' => '2024-01-02T00:00:00Z',
+                'mergeCommit' => null,
+                'baseRefName' => 'main',
             ], [
                 'number' => 2,
-                'user' => ['login' => 'bob'],
+                'author' => ['login' => 'bob'],
                 'title' => 'feat: change with missing SHA',
-                'merged_at' => '2024-01-02T00:00:00Z',
-                'base' => ['ref' => 'main'],
+                'mergedAt' => '2024-01-02T00:00:00Z',
+                'baseRefName' => 'main',
             ], [
                 'number' => 3,
-                'user' => ['login' => 'charlie'],
+                'author' => ['login' => 'charlie'],
                 'title' => 'fix: included fix',
-                'merged_at' => '2024-01-03T00:00:00Z',
-                'merge_commit_sha' => 'fixSha',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'mergedAt' => '2024-01-03T00:00:00Z',
+                'mergeCommit' => ['oid' => 'fixSha'],
+                'baseRefName' => 'main',
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -946,14 +945,14 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagSha']],
             ])), // tags
@@ -978,14 +977,14 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v0.1.0-rc.1', 'commit' => ['sha' => 'tagSha']],
             ])), // tags
@@ -1023,11 +1022,11 @@ class CreateReleaseTest extends TestCase
         $commits = [['sha' => 'merge1']];
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
-            new Response(200, [], $this->json([[
-                'number' => 1, 'user' => ['login' => 'alice'], 'title' => $title,
-                'merged_at' => '2026-01-01T00:00:00Z', 'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => $title,
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
             new Response(200, [], $this->json([['name' => $tag, 'commit' => ['sha' => 'tagSha']]])),
             // Prerelease-only histories use snapshot commits; stable tags use a comparison.
             new Response(200, [], $this->json(null === $prerelease ? ['commits' => $commits] : $commits)),
@@ -1045,7 +1044,7 @@ class CreateReleaseTest extends TestCase
         } finally {
             $this->assertCount(4, $history);
             foreach ($history as $transaction) {
-                $this->assertSame('GET', $transaction['request']->getMethod());
+                $this->assertSame('/graphql' === $transaction['request']->getRequestTarget() ? 'POST' : 'GET', $transaction['request']->getMethod());
             }
         }
     }
@@ -1060,14 +1059,14 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([
                 ['name' => 'v0.1.0', 'commit' => ['sha' => 'tagSha']],
             ])), // tags
@@ -1085,21 +1084,21 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 2,
-                'user' => ['login' => 'jane'],
+                'author' => ['login' => 'jane'],
                 'title' => 'fix: a bug',
-                'merged_at' => '2024-02-01T00:00:00Z',
-                'merge_commit_sha' => 'fixSha',
-                'base' => ['ref' => 'main'],
+                'mergedAt' => '2024-02-01T00:00:00Z',
+                'mergeCommit' => ['oid' => 'fixSha'],
+                'baseRefName' => 'main',
             ], [
                 'number' => 1,
-                'user' => ['login' => 'john'],
+                'author' => ['login' => 'john'],
                 'title' => 'feat: initial',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'merge_commit_sha' => 'tagsha',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests (descending by date)
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'mergeCommit' => ['oid' => 'tagsha'],
+                'baseRefName' => 'main',
+            ]]), // pull requests (descending by date)
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -1133,31 +1132,31 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 // Created last but merged before the previous release.
                 'number' => 3,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'fix: earlier contribution',
-                'merged_at' => '2024-01-10T00:00:00Z',
-                'merge_commit_sha' => 'oldAliceSha',
-                'base' => ['ref' => 'main'],
+                'mergedAt' => '2024-01-10T00:00:00Z',
+                'mergeCommit' => ['oid' => 'oldAliceSha'],
+                'baseRefName' => 'main',
             ], [
                 // Created before #3 but merged after the previous release.
                 'number' => 2,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'fix: later contribution',
-                'merged_at' => '2024-03-01T00:00:00Z',
-                'merge_commit_sha' => 'newAliceSha',
-                'base' => ['ref' => 'main'],
+                'mergedAt' => '2024-03-01T00:00:00Z',
+                'mergeCommit' => ['oid' => 'newAliceSha'],
+                'baseRefName' => 'main',
             ], [
                 // Created first and merged after the previous release.
                 'number' => 1,
-                'user' => ['login' => 'bob'],
+                'author' => ['login' => 'bob'],
                 'title' => 'fix: new contribution',
-                'merged_at' => '2024-03-02T00:00:00Z',
-                'merge_commit_sha' => 'bobSha',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests (creation date descending)
+                'mergedAt' => '2024-03-02T00:00:00Z',
+                'mergeCommit' => ['oid' => 'bobSha'],
+                'baseRefName' => 'main',
+            ]]), // pull requests (creation date descending)
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
@@ -1183,13 +1182,13 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'alice'],
+                'author' => ['login' => 'alice'],
                 'title' => 'feat: maintenance feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => '1.x'],
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => '1.x',
+            ]]), // pull requests
         );
         $tester = new CommandTester($this->createCommand($guzzleClient));
 
@@ -1217,17 +1216,17 @@ class CreateReleaseTest extends TestCase
         ] as [$number, $login, $title, $date, $branch, $labels]) {
             $pullRequests[] = [
                 'number' => $number,
-                'user' => ['login' => $login],
+                'author' => ['login' => $login],
                 'title' => $title,
-                'merged_at' => $date.'T00:00:00Z',
-                'base' => ['ref' => $branch],
-                'labels' => $labels,
-                'merge_commit_sha' => 'merge'.$number,
+                'mergedAt' => $date.'T00:00:00Z',
+                'baseRefName' => $branch,
+                'labels' => ['nodes' => $labels, 'pageInfo' => ['hasNextPage' => false]],
+                'mergeCommit' => ['oid' => 'merge'.$number],
             ];
         }
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json($pullRequests)), // pull requests
+            $this->pullRequestsResponse($pullRequests), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json(array_map(static fn (int $number): array => ['sha' => 'merge'.$number], range(1, 8)))), // snapshot commits
         );
@@ -1253,14 +1252,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: preserve `<info>value</info>` and `<error>message</error>`',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
         );
@@ -1320,14 +1319,14 @@ class CreateReleaseTest extends TestCase
         };
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
             new Response(201, [], $this->json(['sha' => 'tagSha'])), // tag object creation
@@ -1370,14 +1369,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
         );
@@ -1394,13 +1393,13 @@ class CreateReleaseTest extends TestCase
     public function testInvalidTemplate(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 123,
-                'user' => ['login' => 'johndoe'],
-                'merged_at' => '2024-01-01T00:00:00Z',
+                'author' => ['login' => 'johndoe'],
+                'mergedAt' => '2024-01-01T00:00:00Z',
                 'title' => 'feat: add new feature',
-                'base' => ['ref' => 'main'],
-            ]])), // pull requests
+                'baseRefName' => 'main',
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
         );
         $command = $this->createCommand($guzzleClient);
@@ -1414,14 +1413,14 @@ class CreateReleaseTest extends TestCase
     {
         [$guzzleClient] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
-            new Response(200, [], $this->json([[
+            $this->pullRequestsResponse([[
                 'number' => 1,
-                'user' => ['login' => 'user1'],
+                'author' => ['login' => 'user1'],
                 'title' => 'feat: new feature',
-                'merged_at' => '2024-01-01T00:00:00Z',
-                'base' => ['ref' => 'main'],
-                'merge_commit_sha' => 'merge1',
-            ]])), // pull requests
+                'mergedAt' => '2024-01-01T00:00:00Z',
+                'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]), // pull requests
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
         );

@@ -19,9 +19,11 @@ use function array_key_exists;
 use function gettype;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_int;
 use function is_string;
 use function sprintf;
+use function str_ends_with;
 
 use const JSON_BIGINT_AS_STRING;
 use const JSON_OBJECT_AS_ARRAY;
@@ -88,22 +90,183 @@ final class Client
      *
      * The returned pull requests use GitHub's creation-date descending order.
      *
-     * @see https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#list-pull-requests
+     * @see https://docs.github.com/en/graphql/reference/repos#object-repository
+     * @see https://docs.github.com/en/graphql/reference/pulls#object-pullrequest
      *
      * @return iterable<PullRequest>
      */
     public function getAllMergedPullRequests(Repository $repository): iterable
     {
-        return $this->fetchPaginated(
-            sprintf('%s/pulls?state=closed&sort=created&direction=desc&per_page=100', $this->repositoryPath($repository)),
-            PullRequest::fromAPI(...),
-            static function (array $item): bool {
-                return
-                    ($item['draft'] ?? false) === false
-                    && ($item['merged_at'] ?? null) !== null
-                    && ($item['user'] ?? null) !== null;
-            },
-        );
+        $query = <<<'GRAPHQL'
+        query MergedPullRequests($owner: String!, $name: String!, $cursor: String) {
+          repository(owner: $owner, name: $name) {
+            pullRequests(states: MERGED, orderBy: {field: CREATED_AT, direction: DESC}, first: 100, after: $cursor) {
+              nodes {
+                number
+                title
+                body
+                mergedAt
+                isDraft
+                baseRefName
+                author { __typename login }
+                mergeCommit { oid }
+                labels(first: 100) {
+                  nodes { name }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        }
+        GRAPHQL;
+
+        $cursor = null;
+        do {
+            $data = $this->queryRepository($repository, $query, ['cursor' => $cursor]);
+            [$nodes, $cursor] = $this->graphQLPage($data['pullRequests'] ?? null, 'pull requests', $cursor);
+            foreach ($nodes as $node) {
+                if (!is_array($node)) {
+                    throw new RuntimeException('Invalid pull request in GitHub GraphQL response.');
+                }
+
+                $author = $node['author'] ?? null;
+                if (false !== ($node['isDraft'] ?? false) || null === $author || null === ($node['mergedAt'] ?? null)) {
+                    continue;
+                }
+
+                $login = is_array($author) ? ($author['login'] ?? null) : null;
+                // Preserve the REST login used by configuration filters and release notes.
+                if (is_array($author) && 'Bot' === ($author['__typename'] ?? null) && is_string($login) && !str_ends_with($login, '[bot]')) {
+                    $login .= '[bot]';
+                }
+
+                $number = $node['number'] ?? null;
+                if (!is_int($number) || !array_key_exists('mergeCommit', $node)) {
+                    throw new RuntimeException('Missing pull request number or merge commit data in GitHub GraphQL response.');
+                }
+
+                $mergeCommit = $node['mergeCommit'];
+                $sha = is_array($mergeCommit) ? ($mergeCommit['oid'] ?? null) : null;
+                if (null !== $mergeCommit && (!is_string($sha) || '' === $sha)) {
+                    throw new RuntimeException(sprintf('Invalid merge commit ID for pull request #%d in "%s".', $number, $repository));
+                }
+
+                yield PullRequest::fromAPI([
+                    'number' => $number,
+                    'title' => $node['title'] ?? null,
+                    'body' => $node['body'] ?? null,
+                    'merged_at' => $node['mergedAt'],
+                    'base' => ['ref' => $node['baseRefName'] ?? null],
+                    'user' => ['login' => $login],
+                    'merge_commit_sha' => $sha,
+                    'labels' => $this->getPullRequestLabels($repository, $number, $node['labels'] ?? null),
+                ]);
+            }
+        } while (null !== $cursor);
+    }
+
+    /**
+     * @return list<array{name:string}>
+     */
+    private function getPullRequestLabels(Repository $repository, int $number, mixed $connection): array
+    {
+        $query = <<<'GRAPHQL'
+        query PullRequestLabels($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
+          repository(owner: $owner, name: $name) {
+            pullRequest(number: $number) {
+              labels(first: 100, after: $cursor) {
+                nodes { name }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+          }
+        }
+        GRAPHQL;
+
+        $description = sprintf('labels for pull request #%d', $number);
+        $labels = [];
+        $cursor = null;
+        while (true) {
+            [$nodes, $cursor] = $this->graphQLPage($connection, $description, $cursor);
+            foreach ($nodes as $node) {
+                $name = is_array($node) ? ($node['name'] ?? null) : null;
+                if (!is_string($name)) {
+                    throw new RuntimeException(sprintf('Invalid label for pull request #%d in GitHub GraphQL response.', $number));
+                }
+
+                $labels[] = ['name' => $name];
+            }
+
+            if (null === $cursor) {
+                return $labels;
+            }
+
+            $data = $this->queryRepository($repository, $query, ['number' => $number, 'cursor' => $cursor]);
+            $pullRequest = $data['pullRequest'] ?? null;
+            $connection = is_array($pullRequest) ? ($pullRequest['labels'] ?? null) : null;
+        }
+    }
+
+    /**
+     * @see https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api
+     *
+     * @return array{list<mixed>, ?string}
+     */
+    private function graphQLPage(mixed $connection, string $description, ?string $previousCursor): array
+    {
+        $nodes = is_array($connection) ? ($connection['nodes'] ?? null) : null;
+        $pageInfo = is_array($connection) ? ($connection['pageInfo'] ?? null) : null;
+        $hasNextPage = is_array($pageInfo) ? ($pageInfo['hasNextPage'] ?? null) : null;
+        if (!is_array($nodes) || !array_is_list($nodes) || !is_bool($hasNextPage)) {
+            throw new RuntimeException(sprintf('Invalid page of %s in GitHub GraphQL response.', $description));
+        }
+
+        if (!$hasNextPage) {
+            return [$nodes, null];
+        }
+
+        $cursor = $pageInfo['endCursor'] ?? null;
+        if (!is_string($cursor) || '' === $cursor || $cursor === $previousCursor) {
+            throw new RuntimeException(sprintf('Invalid pagination cursor for %s in GitHub GraphQL response.', $description));
+        }
+
+        return [$nodes, $cursor];
+    }
+
+    /**
+     * @param array<string, int|string|null> $variables
+     *
+     * @return array<mixed>
+     */
+    private function queryRepository(Repository $repository, string $query, array $variables): array
+    {
+        try {
+            $response = $this->httpClient->request('POST', '/graphql', [
+                'json' => [
+                    'query' => $query,
+                    'variables' => ['owner' => $repository->owner, 'name' => $repository->repo, ...$variables],
+                ],
+            ]);
+        } catch (TransferException $e) {
+            throw new RuntimeException(sprintf('Failed to query pull requests for "%s", got: "%s"', $repository, $this->responseStatus($e)), previous: $e);
+        }
+
+        $data = $this->responseToArray($response);
+        $errors = $data['errors'] ?? [];
+        if ([] !== $errors) {
+            $firstError = is_array($errors) ? ($errors[0] ?? null) : null;
+            $message = is_array($firstError) ? ($firstError['message'] ?? null) : null;
+            throw new RuntimeException(sprintf('Failed to query pull requests for "%s": %s', $repository, is_string($message) ? $message : 'Unknown GraphQL error.'));
+        }
+
+        $result = $data['data'] ?? null;
+        $repositoryData = is_array($result) ? ($result['repository'] ?? null) : null;
+        if (!is_array($repositoryData)) {
+            throw new RuntimeException(sprintf('Missing repository data when querying pull requests for "%s".', $repository));
+        }
+
+        return $repositoryData;
     }
 
     /**
@@ -417,14 +580,13 @@ final class Client
      *
      * @template T
      *
-     * @param callable(array<mixed>): T     $convertItem
-     * @param ?callable(array<mixed>): bool $filter
+     * @param callable(array<mixed>): T $convertItem
      *
      * @return iterable<T>
      *
      * @throws RuntimeException
      */
-    private function fetchPaginated(string $url, callable $convertItem, ?callable $filter = null): iterable
+    private function fetchPaginated(string $url, callable $convertItem): iterable
     {
         while (null !== $url) {
             [$items, $url] = $this->getJsonAsArray($url);
@@ -432,10 +594,6 @@ final class Client
             foreach ($items as $item) {
                 if (!is_array($item)) {
                     throw new RuntimeException(sprintf('Expected each item from the GitHub API to be an array, got: "%s"', gettype($item)));
-                }
-
-                if (null !== $filter && !$filter($item)) {
-                    continue;
                 }
 
                 yield $convertItem($item);

@@ -2,7 +2,11 @@
 
 namespace ImboReleaser\GitHub\Middleware;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -56,6 +60,76 @@ class RetryTest extends TestCase
         $request = new Request($method, '/repos/owner/repo');
 
         $this->assertFalse($this->retry->decide(0, $request, $response, $exception));
+    }
+
+    public function testRetriesGraphQLQueriesButNotMutations(): void
+    {
+        $response = new Response(503);
+        $query = new Request('POST', '/graphql', [], '{"query":"query Lookup { viewer { login } }"}');
+        $mutation = new Request('POST', '/graphql', [], '{"query":"mutation Update { __typename }"}');
+        $selectedMutation = new Request('POST', '/graphql', [], '{"query":"query Lookup { viewer { login } } mutation Update { __typename }","operationName":"Update"}');
+
+        $this->assertTrue($this->retry->decide(0, $query, $response, null));
+        $this->assertFalse($this->retry->decide(0, $mutation, $response, null));
+        $this->assertFalse($this->retry->decide(0, $selectedMutation, $response, null));
+    }
+
+    public function testGraphQLPrimaryRateLimitUsesResetHeaderEvenWithHttp200(): void
+    {
+        $request = new Request('POST', '/graphql', [], '{"query":"query Lookup { viewer { login } }"}');
+        $response = new Response(200, [
+            'X-RateLimit-Remaining' => '0',
+            'X-RateLimit-Reset' => '0',
+        ], '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}');
+
+        $this->assertTrue($this->retry->decide(0, $request, $response, null));
+        $this->assertSame(0, $this->retry->delay(1, $response, $request));
+        $this->assertFalse($this->retry->decide(0, $request, $response->withHeader('X-RateLimit-Reset', (string) (time() + 120)), null));
+        $this->assertFalse($this->retry->decide(0, $this->request, $response, null));
+    }
+
+    public function testGraphQLSecondaryRateLimitUsesRetryAfterOrWaitsOneMinute(): void
+    {
+        $request = new Request('POST', '/graphql', [], '{"query":"query Lookup { viewer { login } }"}');
+        foreach ([
+            new Response(200, [], '{"errors":[{"message":"You have exceeded a secondary rate limit."}]}'),
+            new Response(403, [], '{"message":"You have exceeded a secondary rate limit."}'),
+        ] as $response) {
+            $this->assertTrue($this->retry->decide(0, $request, $response, null));
+            $this->assertSame(60_000, $this->retry->delay(1, $response, $request));
+            $this->assertFalse($this->retry->decide(1, $request, $response, null));
+
+            $withRetryAfter = $response->withHeader('Retry-After', '2');
+            $this->assertTrue($this->retry->decide(0, $request, $withRetryAfter, null));
+            $this->assertSame(2_000, $this->retry->delay(1, $withRetryAfter, $request));
+        }
+    }
+
+    public function testGraphQLDoesNotRetryOrdinaryErrorsOrSuccessfulResponsesWithNoQuotaLeft(): void
+    {
+        $request = new Request('POST', '/graphql', [], '{"query":"query Lookup { viewer { login } }"}');
+        $headers = ['X-RateLimit-Remaining' => '0'];
+
+        $this->assertFalse($this->retry->decide(0, $request, new Response(200, $headers, '{"errors":[{"type":"FORBIDDEN","message":"Access denied"}]}'), null));
+        $this->assertFalse($this->retry->decide(0, $request, new Response(200, $headers, '{"data":{"viewer":{"login":"alice"}}}'), null));
+    }
+
+    public function testGuzzleRetriesGraphQLRateLimitAndReturnsTheSuccessfulResponse(): void
+    {
+        $success = '{"data":{"viewer":{"login":"alice"}}}';
+        $handler = new MockHandler([
+            new Response(200, ['Retry-After' => '0'], '{"errors":[{"type":"RATE_LIMITED"}]}'),
+            new Response(200, [], $success),
+        ]);
+        $stack = HandlerStack::create($handler);
+        $stack->push(Middleware::retry($this->retry->decide(...), $this->retry->delay(...)));
+
+        $response = (new Client(['handler' => $stack]))->request('POST', '/graphql', [
+            'json' => ['query' => 'query Lookup { viewer { login } }'],
+        ]);
+
+        $this->assertSame($success, $response->getBody()->getContents());
+        $this->assertCount(0, $handler);
     }
 
     /**
