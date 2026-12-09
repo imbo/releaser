@@ -8,9 +8,9 @@ use Stringable;
 use function is_string;
 use function sprintf;
 
-final class Branch implements Stringable
+final readonly class Branch implements Stringable
 {
-    public function __construct(public readonly string $name)
+    public function __construct(public string $name)
     {
     }
 

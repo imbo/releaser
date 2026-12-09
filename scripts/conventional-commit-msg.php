@@ -50,7 +50,7 @@ if (is_file($input)) {
 
 try {
     $message = (new Parser())->parse($input);
-} catch (InvalidCommitMessage $e) {
+} catch (InvalidCommitMessage) {
     fwrite(STDERR, <<<EOF
     Invalid Conventional Commit message:
 

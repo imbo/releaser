@@ -125,9 +125,7 @@ class Config implements ConfigInterface
             return null;
         }
 
-        usort($tags, static function (ReleaseTag $a, ReleaseTag $b): int {
-            return $b->version->compareTo($a->version);
-        });
+        usort($tags, static fn (ReleaseTag $a, ReleaseTag $b): int => $b->version->compareTo($a->version));
 
         if ($this->isMainBranch($branch)) {
             return $tags[0];

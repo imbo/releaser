@@ -35,9 +35,7 @@ abstract class BaseCommand extends Command
 
     public function __construct(protected Client $gitHubClient, ?Resolver $configResolver = null)
     {
-        if (null === $configResolver) {
-            $configResolver = new Resolver(new Config(), getcwd() ?: null);
-        }
+        $configResolver ??= new Resolver(new Config(), getcwd() ?: null);
 
         $this->configResolver = $configResolver;
         $this->config = new Config();
@@ -148,9 +146,7 @@ abstract class BaseCommand extends Command
     {
         /** @var ?string */
         $repository = $input->getOption('repository');
-        if (null === $repository) {
-            $repository = $this->selectRepository($input, $output);
-        }
+        $repository ??= $this->selectRepository($input, $output);
 
         $input->setOption('repository', $repository);
     }

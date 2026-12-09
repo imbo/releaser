@@ -5,11 +5,11 @@ namespace ImboReleaser\GitHub;
 use ImboReleaser\Version;
 use Stringable;
 
-final class ReleaseTag implements Stringable
+final readonly class ReleaseTag implements Stringable
 {
-    public readonly Version $version;
+    public Version $version;
 
-    public function __construct(public readonly string $name, public readonly string $sha)
+    public function __construct(public string $name, public string $sha)
     {
         $this->version = Version::fromString($this->name);
     }

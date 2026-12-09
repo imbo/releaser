@@ -10,19 +10,19 @@ use Ramsey\ConventionalCommits\Parser;
 
 use function sprintf;
 
-final class ReleasePullRequest
+final readonly class ReleasePullRequest
 {
     /**
      * @param list<string> $labels
      */
     public function __construct(
-        public readonly int $number,
-        public readonly User $user,
-        public readonly DateTimeImmutable $mergedAt,
-        public readonly Message $message,
-        public readonly string $baseRef,
-        public readonly array $labels = [],
-        public readonly ?string $mergeCommitSha = null,
+        public int $number,
+        public User $user,
+        public DateTimeImmutable $mergedAt,
+        public Message $message,
+        public string $baseRef,
+        public array $labels = [],
+        public ?string $mergeCommitSha = null,
     ) {
     }
 

@@ -4,9 +4,9 @@ namespace ImboReleaser\GitHub;
 
 use Stringable;
 
-final class User implements Stringable
+final readonly class User implements Stringable
 {
-    public function __construct(public readonly string $login)
+    public function __construct(public string $login)
     {
     }
 

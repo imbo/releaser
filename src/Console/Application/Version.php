@@ -11,7 +11,7 @@ use function sprintf;
 use function str_starts_with;
 use function substr;
 
-final class Version implements Stringable
+final readonly class Version implements Stringable
 {
     /**
      * The name of this package as defined in composer.json.
