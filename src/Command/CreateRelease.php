@@ -221,12 +221,7 @@ class CreateRelease extends BaseCommand
 
         $allTags = $this->getTags($repository, $output);
         $tags = array_values(array_filter($allTags, $this->config->filterTag(...)));
-        $tag = $this->config->getLatestTagForBranch($branch, $tags);
-        if (null === $tag) {
-            $commits = $this->gitHubClient->getCommitShas($repository, $branchSha);
-        } else {
-            $commits = $this->gitHubClient->getCommitShasBetween($repository, $tag->sha, $branchSha);
-        }
+        [$tag, $commits] = $this->getReleaseRange($repository, $branch, $branchSha, $tags, $output);
         $commitShas = array_fill_keys(iterator_to_array($commits), true);
         $pullRequestsInRelease = [];
         foreach ($pullRequests as $pullRequest) {
@@ -474,6 +469,31 @@ class CreateRelease extends BaseCommand
         $progress->finish('Fetched tags');
 
         return $tags;
+    }
+
+    /**
+     * @param list<ReleaseTag> $tags
+     *
+     * @return array{?ReleaseTag, iterable<string>}
+     */
+    private function getReleaseRange(Repository $repository, Branch $branch, string $branchSha, array $tags, OutputInterface $output): array
+    {
+        while (null !== ($tag = $this->config->getLatestTagForBranch($branch, $tags))) {
+            $commits = $this->gitHubClient->getCommitShasSinceAncestor($repository, $tag->sha, $branchSha);
+            if (null !== $commits) {
+                return [$tag, $commits];
+            }
+
+            $remainingTags = array_values(array_filter($tags, static fn (ReleaseTag $candidate): bool => $candidate->sha !== $tag->sha));
+            if ($remainingTags === $tags) {
+                throw new RuntimeException(sprintf('The configured getLatestTagForBranch() selected tag "%s", which is not reachable from the branch snapshot and does not match a remaining candidate. Update the configuration to select from the supplied tags.', $tag->name));
+            }
+
+            $output->writeln(sprintf('Skipping tag "%s": its commit is not reachable from branch snapshot "%s".', $tag->name, $branchSha), OutputInterface::VERBOSITY_VERBOSE);
+            $tags = $remainingTags;
+        }
+
+        return [null, $this->gitHubClient->getCommitShas($repository, $branchSha)];
     }
 
     /**

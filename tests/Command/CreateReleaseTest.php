@@ -75,7 +75,7 @@ class CreateReleaseTest extends TestCase
                 'mergeCommit' => ['oid' => 'merge1'],
             ]]),
             new Response(200, [], $this->json($initial ? [] : [['name' => 'v1.0.0', 'commit' => ['sha' => 'tagSha']]])),
-            new Response(200, [], $this->json($initial ? [['sha' => 'merge1']] : ['commits' => [['sha' => 'merge1']]])),
+            new Response(200, [], $this->json($initial ? [['sha' => 'merge1']] : ['status' => 'ahead', 'commits' => [['sha' => 'merge1']]])),
         ];
         if (!$dryRun) {
             $responses[] = new Response(201, [], $this->json(['sha' => 'newTagSha']));
@@ -243,7 +243,7 @@ class CreateReleaseTest extends TestCase
                 'mergeCommit' => ['oid' => 'merge1'],
             ]]),
             new Response(200, [], $this->json(null === $current ? [] : [['name' => $current, 'commit' => ['sha' => 'tagSha']]])),
-            new Response(200, [], $this->json(null === $current ? $commits : ['commits' => $commits])),
+            new Response(200, [], $this->json(null === $current ? $commits : ['status' => 'ahead', 'commits' => $commits])),
         );
         $config = $this->createPartialMock(Config::class, ['validateRelease']);
         $config->expects($this->never())->method('validateRelease');
@@ -295,7 +295,7 @@ class CreateReleaseTest extends TestCase
                 new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha'.$number]])),
                 $this->pullRequestsResponse($pullRequests),
                 new Response(200, [], $this->json($tags)),
-                new Response(200, [], $this->json(['commits' => [['sha' => 'merge'.$number]]])),
+                new Response(200, [], $this->json(['status' => 'ahead', 'commits' => [['sha' => 'merge'.$number]]])),
                 new Response(201, [], $this->json(['sha' => 'newTagSha'])),
                 new Response(201),
                 new Response(201, [], $this->json([
@@ -372,7 +372,7 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'v1.2.3', 'commit' => ['sha' => 'tagSha']],
                 ['name' => 'v1.2.4-rc.1', 'commit' => ['sha' => 'rcSha']],
             ])),
-            new Response(200, [], $this->json(['commits' => [['sha' => 'merge1']]])),
+            new Response(200, [], $this->json(['status' => 'ahead', 'commits' => [['sha' => 'merge1']]])),
         );
         $tester = new CommandTester($this->createCommand($guzzleClient));
         $tester->execute(['--repository' => 'owner/repo', '--branch' => '1.2.x', '--prerelease' => 'rc', '--dry-run' => true], ['interactive' => false]);
@@ -397,13 +397,79 @@ class CreateReleaseTest extends TestCase
                 'mergeCommit' => ['oid' => 'merge1'],
             ]]),
             new Response(200, [], $this->json([['name' => 'v1.2.3', 'commit' => ['sha' => 'tagSha']]])),
-            new Response(200, [], $this->json(['commits' => [['sha' => 'merge1']]])),
+            new Response(200, [], $this->json(['status' => 'ahead', 'commits' => [['sha' => 'merge1']]])),
         );
         $tester = new CommandTester($this->createCommand($guzzleClient, $config));
         $tester->execute(['--repository' => 'owner/repo', '--branch' => '1.x', '--dry-run' => true], ['interactive' => false]);
 
         $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
         $this->assertStringContainsString('with tag "v2.0.0"', $tester->getDisplay());
+    }
+
+    #[TestWith([true, false], 'reachable baseline')]
+    #[TestWith([false, false], 'first release on branch')]
+    #[TestWith([true, true], 'tag already exists on another branch')]
+    public function testMaintenanceReleaseSkipsUnreachableTags(bool $hasReachableTag, bool $hasCollision): void
+    {
+        $config = new class extends Config {
+            protected function initialVersionString(): string
+            {
+                return 'v1.0.0';
+            }
+        };
+        $tags = [['name' => 'v1.3.0', 'commit' => ['sha' => 'offBranchSha']]];
+        if ($hasReachableTag) {
+            $tags[] = ['name' => 'v1.2.0', 'commit' => ['sha' => 'tagSha']];
+        }
+        if ($hasCollision) {
+            $tags[] = ['name' => 'v1.2.1', 'commit' => ['sha' => 'offBranchSha']];
+        }
+
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 2, 'author' => ['login' => 'alice'], 'title' => 'fix: maintenance fix',
+                'mergedAt' => '2026-01-02T00:00:00Z', 'baseRefName' => '1.x',
+                'mergeCommit' => ['oid' => 'branchSha'],
+            ], [
+                'number' => 1, 'author' => ['login' => 'bob'], 'title' => 'feat!: older change',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => '1.x',
+                'mergeCommit' => ['oid' => 'tagSha'],
+            ]]),
+            new Response(200, [], $this->json($tags)),
+            new Response(200, ['Link' => '</unused>; rel="next"'], $this->json(['status' => 'diverged', 'commits' => [['sha' => 'branchSha']]])),
+            new Response(200, [], $this->json($hasReachableTag
+                ? ['status' => 'ahead', 'commits' => [['sha' => 'branchSha']]]
+                : [['sha' => 'branchSha'], ['sha' => 'tagSha']])),
+        );
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        if ($hasCollision) {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Tag "v1.2.1" already exists in repository "owner/repo".');
+        }
+
+        try {
+            $tester->execute(
+                ['--repository' => 'owner/repo', '--branch' => '1.x', '--dry-run' => !$hasCollision],
+                ['interactive' => false, 'verbosity' => OutputInterface::VERBOSITY_VERBOSE],
+            );
+        } finally {
+            $this->assertCount(5, $history);
+            $this->assertSame('/repos/owner/repo/compare/offBranchSha...branchSha?per_page=100', $history[3]['request']->getRequestTarget());
+            $this->assertSame($hasReachableTag
+                ? '/repos/owner/repo/compare/tagSha...branchSha?per_page=100'
+                : '/repos/owner/repo/commits?sha=branchSha&per_page=100', $history[4]['request']->getRequestTarget());
+            $this->assertStringContainsString('Skipping tag "v1.3.0": its commit is not reachable', $tester->getDisplay());
+        }
+
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString($hasReachableTag ? 'with tag "v1.2.1"' : 'with tag "v1.0.0"', $tester->getDisplay());
+        $this->assertStringContainsString('fix: maintenance fix', $tester->getDisplay());
+        if ($hasReachableTag) {
+            $this->assertStringNotContainsString('feat!: older change', $tester->getDisplay());
+        } else {
+            $this->assertStringContainsString('feat!: older change', $tester->getDisplay());
+        }
     }
 
     /**
@@ -455,7 +521,7 @@ class CreateReleaseTest extends TestCase
             }
 
             if ($commitsUrl === $url) {
-                return new Response(200, ['Link' => sprintf('<%s&page=2>; rel="next"', $commitsUrl)], $this->json($initialRelease ? [] : ['commits' => []]));
+                return new Response(200, ['Link' => sprintf('<%s&page=2>; rel="next"', $commitsUrl)], $this->json($initialRelease ? [] : ['status' => 'ahead', 'commits' => []]));
             }
 
             if ($commitsUrl.'&page=2' === $url) {
@@ -575,7 +641,7 @@ class CreateReleaseTest extends TestCase
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
             $this->pullRequestsResponse($prs), // pull requests
             new Response(200, [], $this->json([['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']]])), // tags
-            new Response(200, [], $this->json(['commits' => [['sha' => 'merge0'], ['sha' => 'merge1'], ['sha' => 'merge2'], ['sha' => 'merge3']]])), // commits since the tag
+            new Response(200, [], $this->json(['status' => 'ahead', 'commits' => [['sha' => 'merge0'], ['sha' => 'merge1'], ['sha' => 'merge2'], ['sha' => 'merge3']]])), // commits since the tag
         );
         $tester = new CommandTester($this->createCommand($guzzleClient, $config));
         $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => true], ['interactive' => false]);
@@ -965,6 +1031,7 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
             new Response(200, [], $this->json([
+                'status' => 'identical',
                 'commits' => [],
             ])), // no commits since the tag
         );
@@ -1015,6 +1082,7 @@ class CreateReleaseTest extends TestCase
             ])), // tags
             new Response(200, [], $this->json([
                 'base_commit' => ['sha' => 'tagsha', 'commit' => ['committer' => ['date' => '2024-01-01T00:00:00Z']]],
+                'status' => 'ahead',
                 'commits' => [['sha' => 'earlierFixSha'], ['sha' => 'newFixSha']],
             ])), // commits since the tag
         );
@@ -1052,6 +1120,7 @@ class CreateReleaseTest extends TestCase
             ])), // tags
             new Response(200, [], $this->json([
                 'base_commit' => ['sha' => 'tagsha', 'commit' => ['committer' => ['date' => '2026-09-11T05:44:08Z']]],
+                'status' => 'identical',
                 'commits' => [],
             ])), // commits since the tag
         );
@@ -1097,7 +1166,7 @@ class CreateReleaseTest extends TestCase
             new Response(200, [], $this->json([
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
-            new Response(200, [], $this->json(['commits' => [['sha' => 'fixSha']]])), // commits since the tag
+            new Response(200, [], $this->json(['status' => 'ahead', 'commits' => [['sha' => 'fixSha']]])), // commits since the tag
         );
         $commandTester = new CommandTester($this->createCommand($guzzleClient));
 
@@ -1211,7 +1280,7 @@ class CreateReleaseTest extends TestCase
             ]]),
             new Response(200, [], $this->json([['name' => $tag, 'commit' => ['sha' => 'tagSha']]])),
             // Prerelease-only histories use snapshot commits; stable tags use a comparison.
-            new Response(200, [], $this->json(null === $prerelease ? ['commits' => $commits] : $commits)),
+            new Response(200, [], $this->json(null === $prerelease ? ['status' => 'ahead', 'commits' => $commits] : $commits)),
         );
         $tester = new CommandTester($this->createCommand($guzzleClient));
         $input = ['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true];
@@ -1295,6 +1364,7 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
             new Response(200, [], $this->json([
+                'status' => 'ahead',
                 'commits' => [['sha' => 'fixSha']],
             ])), // commits since the tag
             new Response(201, [], $this->json(['sha' => 'newTagSha'])), // tag object creation
@@ -1357,7 +1427,7 @@ class CreateReleaseTest extends TestCase
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
             $this->pullRequestsResponse($pullRequests),
             new Response(200, [], $this->json($initial ? [] : [['name' => 'v1.0.0', 'commit' => ['sha' => 'tagSha']]])),
-            new Response(200, [], $this->json($initial ? $commits : ['commits' => $commits])),
+            new Response(200, [], $this->json($initial ? $commits : ['status' => 'ahead', 'commits' => $commits])),
         );
         $tester = new CommandTester($this->createCommand($guzzleClient));
         $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => true], ['interactive' => false]);
@@ -1410,6 +1480,7 @@ class CreateReleaseTest extends TestCase
                 ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
             ])), // tags
             new Response(200, [], $this->json([
+                'status' => 'ahead',
                 'commits' => [['sha' => 'newAliceSha'], ['sha' => 'bobSha']],
             ])), // commits since the tag
         );

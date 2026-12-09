@@ -72,7 +72,7 @@ Projects can configure optional [pre-release checks](configuration.md#pre-releas
 
 Pass `--skip-pre-release-checks` to skip configured pre-release checks, including during a dry run. Version bounds, duplicate-tag detection, and other normal release checks still apply. Only use this override when you have independently verified that the release is safe.
 
-When a previous tag exists, the application checks which pull requests added commits between that tag and the snapshot. For a first release, it checks which pull requests added commits reachable from the snapshot. It uses commit identifiers rather than dates, so differences between a commit's date and the time its pull request was merged do not cause already released changes to be included again. If GitHub does not provide the resulting commit's identifier for a pull request, that pull request is skipped and affects neither the release notes nor the next version, including for a first release.
+When a matching previous tag is reachable from the branch snapshot, the application checks which pull requests added commits between that tag and the snapshot. For a first release, it checks which pull requests added commits reachable from the snapshot. It uses commit identifiers rather than dates, so differences between a commit's date and the time its pull request was merged do not cause already released changes to be included again. If GitHub does not provide the resulting commit's identifier for a pull request, that pull request is skipped and affects neither the release notes nor the next version, including for a first release.
 
 Pass `--name` to set the GitHub release name; otherwise the calculated version is used. Pass `--draft` to create the GitHub release as a draft.
 

@@ -305,9 +305,53 @@ final readonly class Client
      */
     public function getCommitShasBetween(Repository $repository, string $base, string $head): iterable
     {
-        $url = sprintf('%s/compare/%s...%s?per_page=100', $this->repositoryPath($repository), rawurlencode($base), rawurlencode($head));
-        while (null !== $url) {
-            [$data, $url] = $this->getJsonAsArray($url);
+        [$data, $nextUrl] = $this->getJsonAsArray($this->comparisonUrl($repository, $base, $head));
+
+        yield from $this->comparisonCommitShas($data, $nextUrl);
+    }
+
+    /**
+     * Get commits after an ancestor of head, or null if base is not reachable from head.
+     *
+     * @return iterable<string>|null
+     */
+    public function getCommitShasSinceAncestor(Repository $repository, string $base, string $head): ?iterable
+    {
+        try {
+            [$data, $nextUrl] = $this->getJsonAsArray($this->comparisonUrl($repository, $base, $head));
+        } catch (RuntimeException $e) {
+            $previous = $e->getPrevious();
+            if ($previous instanceof ResponseException && 404 === $previous->getResponse()->getStatusCode()) {
+                $error = json_decode((string) $previous->getResponse()->getBody(), true);
+                $message = is_array($error) ? ($error['message'] ?? null) : null;
+                if (is_string($message) && str_starts_with($message, 'No common ancestor between ')) {
+                    return null;
+                }
+            }
+
+            throw $e;
+        }
+
+        return match ($data['status'] ?? null) {
+            'ahead', 'identical' => $this->comparisonCommitShas($data, $nextUrl),
+            'behind', 'diverged' => null,
+            default => throw new RuntimeException('Missing or invalid "status" in GitHub comparison response.'),
+        };
+    }
+
+    private function comparisonUrl(Repository $repository, string $base, string $head): string
+    {
+        return sprintf('%s/compare/%s...%s?per_page=100', $this->repositoryPath($repository), rawurlencode($base), rawurlencode($head));
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return iterable<string>
+     */
+    private function comparisonCommitShas(array $data, ?string $nextUrl): iterable
+    {
+        while (true) {
             $commits = $data['commits'] ?? null;
             if (!is_array($commits) || !array_is_list($commits)) {
                 throw new RuntimeException('Missing or invalid "commits" in GitHub comparison response.');
@@ -320,6 +364,12 @@ final readonly class Client
 
                 yield $commit['sha'];
             }
+
+            if (null === $nextUrl) {
+                return;
+            }
+
+            [$data, $nextUrl] = $this->getJsonAsArray($nextUrl);
         }
     }
 

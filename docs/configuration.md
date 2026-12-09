@@ -130,7 +130,9 @@ The next version is determined automatically based on the Conventional Commit ty
 | Any PR is a feature (`feat:`)                                            | Minor (`x.Y.0`) |
 | Otherwise                                                                | Patch (`x.y.Z`) |
 
-If no matching stable tag is found for the selected branch after applying your tag filter, the configured `initialVersion()` is used (default `v0.1.0`). This also applies when only prerelease tags exist.
+The default policy uses the highest matching stable tag whose commit is reachable from the selected branch snapshot, after applying your tag filter. If the selected tag is unreachable, the command calls `getLatestTagForBranch()` again with the remaining candidates. If no matching reachable stable tag is found, the configured `initialVersion()` is used (default `v0.1.0`). This also applies when only prerelease tags exist.
+
+Tag names are unique across the repository. If the calculated tag already exists, even on a different branch, the command stops before creating a tag or release.
 
 ### Maintenance branch version bounds
 
