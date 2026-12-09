@@ -13,6 +13,7 @@ class TokenResolver
     private readonly ?string $cwd;
     /** @var Closure():?string */
     private readonly Closure $gitHubCliOutput;
+    private ?string $cachedToken = null;
 
     /**
      * @param ?Closure():?string $gitHubCliOutput
@@ -35,10 +36,15 @@ class TokenResolver
      *
      * Returns a GitHub token from the GITHUB_TOKEN environment variable or by running
      * `gh auth token`. If a .env file is present in the current working directory it will be
-     * loaded.
+     * loaded. Successful resolution is cached for this resolver's lifetime; failed attempts are
+     * not cached.
      */
     public function getGitHubToken(): ?string
     {
+        if (null !== $this->cachedToken) {
+            return $this->cachedToken;
+        }
+
         // Depending on variables_order, $_SERVER and $_ENV may omit environment variables,
         // so fall back to getenv() when the token is missing from both.
         if (!isset($_SERVER['GITHUB_TOKEN']) && !isset($_ENV['GITHUB_TOKEN'])) {
@@ -57,7 +63,7 @@ class TokenResolver
 
         $token = $_SERVER['GITHUB_TOKEN'] ?? $_ENV['GITHUB_TOKEN'] ?? null;
         if (is_string($token) && '' !== $token) {
-            return $token;
+            return $this->cachedToken = $token;
         }
 
         $token = ($this->gitHubCliOutput)();
@@ -67,6 +73,6 @@ class TokenResolver
 
         $token = trim($token);
 
-        return '' !== $token ? $token : null;
+        return $this->cachedToken = '' !== $token ? $token : null;
     }
 }
