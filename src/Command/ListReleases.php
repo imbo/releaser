@@ -7,6 +7,7 @@ use ImboReleaser\Exception\InvalidArgumentException;
 use ImboReleaser\GitHub\Release;
 use ImboReleaser\GitHub\Repository;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -52,8 +53,8 @@ class ListReleases extends BaseCommand
             ->setHeaders(['Name', 'Tag name', 'Release date'])
             ->setRows(array_map(
                 static fn (Release $release): array => [
-                    sprintf('<href=%s>%s</>', $release->htmlUrl, $release->name),
-                    $release->tagName,
+                    sprintf('<href=%s>%s</>', $release->htmlUrl, OutputFormatter::escape($release->name)),
+                    OutputFormatter::escape($release->tagName),
                     $release->draft ? 'Draft' : ($release->publishedAt?->format('Y-m-d H:i:s') ?? 'Unknown'),
                 ],
                 $releases,
