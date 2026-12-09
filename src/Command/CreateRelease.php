@@ -162,9 +162,7 @@ class CreateRelease extends BaseCommand
 
         /** @var ?string */
         $branch = $input->getOption('branch');
-        if (null === $branch) {
-            $branch = (string) $this->selectBranch($this->getRepository($input), $input, $output)->name;
-        }
+        $branch ??= (string) $this->selectBranch($this->getRepository($input), $input, $output)->name;
 
         $input->setOption('branch', $branch);
     }

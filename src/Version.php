@@ -10,7 +10,7 @@ use function sprintf;
 
 use const PHP_INT_MAX;
 
-final class Version implements Stringable
+final readonly class Version implements Stringable
 {
     public const int LOWER = -1;
     public const int EQUAL = 0;

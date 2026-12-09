@@ -9,9 +9,9 @@ use function is_array;
 use function is_string;
 use function sprintf;
 
-final class Tag implements Stringable
+final readonly class Tag implements Stringable
 {
-    public function __construct(public readonly string $name, public readonly string $sha)
+    public function __construct(public string $name, public string $sha)
     {
     }
 

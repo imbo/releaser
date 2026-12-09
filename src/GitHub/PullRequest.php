@@ -11,17 +11,17 @@ use function is_int;
 use function is_string;
 use function sprintf;
 
-final class PullRequest
+final readonly class PullRequest
 {
     public function __construct(
-        public readonly int $number,
-        public readonly User $user,
-        public readonly DateTimeImmutable $mergedAt,
-        public readonly string $rawMessage,
-        public readonly string $baseRef,
+        public int $number,
+        public User $user,
+        public DateTimeImmutable $mergedAt,
+        public string $rawMessage,
+        public string $baseRef,
         /** @var list<string> */
-        public readonly array $labels = [],
-        public readonly ?string $mergeCommitSha = null,
+        public array $labels = [],
+        public ?string $mergeCommitSha = null,
     ) {
     }
 

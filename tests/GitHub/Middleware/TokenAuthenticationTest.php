@@ -34,7 +34,7 @@ class TokenAuthenticationTest extends TestCase
     private function tokenResolver(?string $token): TokenResolver
     {
         return new class($token) extends TokenResolver {
-            public function __construct(private ?string $token)
+            public function __construct(private readonly ?string $token)
             {
             }
 

@@ -16,18 +16,18 @@ use function sprintf;
 use function trim;
 use function var_export;
 
-final class Release implements Stringable
+final readonly class Release implements Stringable
 {
-    public readonly ?Version $version;
+    public ?Version $version;
 
     public function __construct(
-        public readonly string $name,
-        public readonly string $tagName,
-        public readonly string $htmlUrl,
-        public readonly DateTimeImmutable $createdAt,
-        public readonly ?DateTimeImmutable $publishedAt = null,
-        public readonly bool $draft = false,
-        public readonly ?int $id = null,
+        public string $name,
+        public string $tagName,
+        public string $htmlUrl,
+        public DateTimeImmutable $createdAt,
+        public ?DateTimeImmutable $publishedAt = null,
+        public bool $draft = false,
+        public ?int $id = null,
     ) {
         try {
             $this->version = Version::fromString($this->tagName);

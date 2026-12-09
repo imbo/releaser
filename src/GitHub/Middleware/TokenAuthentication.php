@@ -8,7 +8,7 @@ use Psr\Http\Message\RequestInterface;
 
 use function sprintf;
 
-final class TokenAuthentication
+final readonly class TokenAuthentication
 {
     public function __construct(private TokenResolver $tokenResolver)
     {

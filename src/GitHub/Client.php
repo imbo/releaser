@@ -29,7 +29,7 @@ use const JSON_BIGINT_AS_STRING;
 use const JSON_OBJECT_AS_ARRAY;
 use const JSON_THROW_ON_ERROR;
 
-final class Client
+final readonly class Client
 {
     /**
      * @param ClientInterface $httpClient an HTTP client to use for making API requests
@@ -366,9 +366,7 @@ final class Client
      */
     public function createRelease(Repository $repository, Branch $branch, Version $version, string $releaseNotes, ?string $name = null, bool $draft = false, bool $prerelease = false, ?string $commitSha = null): Release
     {
-        if (null === $commitSha) {
-            $commitSha = $this->getBranchSha($repository, $branch);
-        }
+        $commitSha ??= $this->getBranchSha($repository, $branch);
 
         $this->createAnnotatedTag($repository, $commitSha, $version, $releaseNotes);
 

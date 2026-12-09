@@ -16,7 +16,7 @@ use function json_decode;
 use function str_starts_with;
 use function stripos;
 
-final class Retry
+final readonly class Retry
 {
     private const int DEFAULT_MAX_RETRIES = 3;
     private const int DEFAULT_BASE_DELAY_MS = 1_000;

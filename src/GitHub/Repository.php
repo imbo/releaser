@@ -8,11 +8,11 @@ use Stringable;
 use function preg_match;
 use function sprintf;
 
-final class Repository implements Stringable
+final readonly class Repository implements Stringable
 {
     public function __construct(
-        public readonly string $owner,
-        public readonly string $repo,
+        public string $owner,
+        public string $repo,
     ) {
         if (!self::isValid((string) $this)) {
             throw new InvalidArgumentException(sprintf('Invalid repository string "%s", expected format "owner/repo"', $this));

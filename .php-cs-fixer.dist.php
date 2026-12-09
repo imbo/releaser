@@ -6,4 +6,9 @@ $config = new Imbo\CodingStandard\Config();
 
 return $config
     ->setParallelConfig(PhpCsFixer\Runner\Parallel\ParallelConfigFactory::detect())
-    ->setFinder($finder->in(__DIR__)->append([__FILE__, 'imbo-releaser']));
+    ->setFinder($finder->in(__DIR__)->append([
+        __FILE__,
+        '.imbo-releaser.dist.php',
+        '.rector.dist.php',
+        'imbo-releaser',
+    ]));

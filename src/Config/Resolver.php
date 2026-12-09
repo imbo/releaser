@@ -29,14 +29,14 @@ final class Resolver
 
     private ?ConfigInterface $config = null;
     private ?string $configFilePath = null;
-    private string $cwd;
-    private ?string $configHome;
+    private readonly string $cwd;
+    private readonly ?string $configHome;
 
     /**
      * @param ?string $cwd        The current working directory used to resolve relative config files. Defaults to the process working directory.
      * @param ?string $configHome The user's configuration directory used to locate a global config file. Defaults to $XDG_CONFIG_HOME or ~/.config.
      */
-    public function __construct(private ConfigInterface $defaultConfig = new Config(), ?string $cwd = null, ?string $configHome = null)
+    public function __construct(private readonly ConfigInterface $defaultConfig = new Config(), ?string $cwd = null, ?string $configHome = null)
     {
         $this->cwd = $cwd ?? getcwd() ?: '';
         $this->configHome = $configHome ?? $this->defaultConfigHome();
@@ -75,9 +75,7 @@ final class Resolver
             }
         }
 
-        if (null === $this->config) {
-            $this->config = $this->defaultConfig;
-        }
+        $this->config ??= $this->defaultConfig;
 
         return $this->config;
     }
