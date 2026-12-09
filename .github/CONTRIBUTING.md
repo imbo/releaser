@@ -6,7 +6,9 @@ If you want to contribute to Imbo Releaser please follow these guidelines.
 
 PHP 8.3 is the minimum supported version. Use it when verifying compatibility with the minimum platform; features added in PHP 8.4 and later MUST NOT be used while PHP 8.3 remains supported.
 
-The GitHub workflow runs tests on PHP 8.3 through 8.6. Static analysis and coding style checks run on PHP 8.3, the project's minimum supported version.
+The required pull request workflow runs Linux tests on PHP 8.3 through 8.6. Static analysis and coding style checks run on PHP 8.3, the project's minimum supported version.
+
+A separate, non-required workflow runs Windows and macOS tests on PHP 8.3. Failures remain visible, but these jobs do not block the required Branch protection check. Each job has a 15-minute execution timeout; this does not guarantee a limit on time spent waiting for a runner.
 
 Refer to [composer.json](../composer.json) for more requirements.
 
@@ -91,6 +93,8 @@ Before creating a release of Imbo Releaser, verify the release commit with:
 composer validate --strict
 composer run ci
 ```
+
+Also verify that both the required pull request workflow and the Cross-platform tests workflow pass for the release commit before publishing.
 
 Install the candidate in a clean Composer project using both supported installation modes, then verify that `imbo-releaser --help`, `imbo-releaser --version`, and an authenticated API command work:
 
