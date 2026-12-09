@@ -49,7 +49,7 @@ try {
 
     $httpClient = new GuzzleHttpClient([
         'handler' => $handlerStack,
-        'base_uri' => 'https://api.github.com',
+        'base_uri' => TokenAuthentication::API_ORIGIN,
         'timeout' => 60,
         'connect_timeout' => 10,
         'headers' => [
