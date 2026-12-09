@@ -96,6 +96,24 @@ class ListReleasesTest extends TestCase
         $this->assertSame('/repos/owner/repo/releases', $history[0]['request']->getUri()->getPath());
     }
 
+    public function testDisplaysReleaseNameAndTagWithoutInterpretingConsoleMarkup(): void
+    {
+        $name = 'Release with literal <info>text</info> and </>';
+        $tagName = '<comment>v1.0.0';
+        [$guzzleClient] = $this->getGuzzleClient(new Response(200, [], $this->json([[
+            'name' => $name,
+            'tag_name' => $tagName,
+            'html_url' => 'https://github.com/owner/repo/releases/tag/%3Ccomment%3Ev1.0.0',
+            'created_at' => '2026-01-01T00:00:00Z',
+        ]])));
+        $tester = new CommandTester($this->createCommand($guzzleClient));
+        $tester->execute(['--repository' => 'owner/repo'], ['interactive' => false]);
+
+        $this->assertSame(ListReleases::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString($name, $tester->getDisplay());
+        $this->assertStringContainsString($tagName, $tester->getDisplay());
+    }
+
     public function testNoSupportedVersionTags(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(
