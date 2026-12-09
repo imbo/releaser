@@ -14,6 +14,7 @@ use ImboReleaser\TestHttpClientTrait;
 use ImboReleaser\Version;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 use function array_slice;
@@ -413,6 +414,33 @@ class ClientTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('404 Not Found');
         iterator_to_array((new Client($guzzleClient))->getCommitShasBetween(new Repository('owner', 'repo'), 'baseSha', 'headSha'));
+    }
+
+    /**
+     * @param array<string,string> $data
+     */
+    #[TestWith([200, ['status' => 'behind']], 'tag is ahead of the snapshot')]
+    #[TestWith([200, ['status' => 'diverged']], 'tag is on a divergent branch')]
+    #[TestWith([404, ['message' => 'No common ancestor between baseSha and headSha.']], 'histories are disconnected')]
+    public function testGetCommitShasSinceAncestorRejectsUnreachableBase(int $status, array $data): void
+    {
+        [$guzzleClient] = $this->getGuzzleClient(new Response($status, [], $this->json($data)));
+
+        $this->assertNull((new Client($guzzleClient))->getCommitShasSinceAncestor(new Repository('owner', 'repo'), 'baseSha', 'headSha'));
+    }
+
+    /**
+     * @param array{commits?: list<array{sha:string}>, message?: string} $data
+     */
+    #[TestWith([200, ['commits' => []], 'Missing or invalid "status"'], 'missing comparison status')]
+    #[TestWith([404, ['message' => 'Not Found'], '404 Not Found'], 'unexpected not found')]
+    public function testGetCommitShasSinceAncestorFailsOnUnexpectedResponse(int $status, array $data, string $message): void
+    {
+        [$guzzleClient] = $this->getGuzzleClient(new Response($status, [], $this->json($data)));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        (new Client($guzzleClient))->getCommitShasSinceAncestor(new Repository('owner', 'repo'), 'baseSha', 'headSha');
     }
 
     public function testGetShaDateTimeWithServerError(): void

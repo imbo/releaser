@@ -85,6 +85,7 @@ interface ConfigInterface
      * Get the latest version for a given branch.
      *
      * Override this when your tag-prefix convention requires different maintenance branch matching.
+     * The command may call this again with fewer candidates after rejecting an unreachable tag.
      *
      * @param list<ReleaseTag> $tags
      */
