@@ -19,6 +19,7 @@ use Symfony\Component\Console\Exception\MissingInputException;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\Question;
@@ -128,15 +129,17 @@ class CreateRelease extends BaseCommand
 
         <comment>Editing</comment>
           When running interactively, the rendered release notes are opened in an
-          editor (<info>$VISUAL</info>, <info>$EDITOR</info>, or the configured editor) before the release
-          is created. Pass <info>--no-edit</info> to skip this step.
+          editor (<info>$VISUAL</info>, <info>$EDITOR</info>, or the configured editor) when the terminal
+          supports it. On Windows or when TTY mode is unavailable, the command shows
+          the notes before asking for confirmation. Pass <info>--no-edit</info> to skip this step.
 
         <comment>Pre-release checks</comment>
           Configured pre-release checks run after confirmation, before creating a
           tag or release. They also run before a dry-run preview. A failed check
           stops the release; resolve the reported prerequisite and retry.
-          Pass <info>--skip-pre-release-checks</info> to skip configured checks. Built-in validation,
-          including version bounds and duplicate-tag checks, still applies.
+          Pass <info>--skip-pre-release-checks</info> to skip configured checks.
+          Built-in validation still applies, including version bounds and
+          duplicate-tag checks.
         HELP;
     }
 
@@ -276,10 +279,6 @@ class CreateRelease extends BaseCommand
             $this->getApplication()?->getVersion(),
         ));
 
-        if ($input->isInteractive() && !$input->getOption('no-edit')) {
-            $releaseNotes = $this->editReleaseNotes($releaseNotes, $this->config->editor());
-        }
-
         /** @var ?string */
         $name = $input->getOption('name') ?? (string) $nextVersion;
 
@@ -294,6 +293,17 @@ class CreateRelease extends BaseCommand
 
         /** @var bool */
         $dryRun = $input->getOption('dry-run');
+        if ($input->isInteractive() && !$input->getOption('no-edit')) {
+            if (Process::isTtySupported()) {
+                $releaseNotes = $this->editReleaseNotes($releaseNotes, $this->config->editor());
+            } elseif (!$dryRun) {
+                // Keep the notes visible alongside the confirmation prompt if stdout is redirected.
+                $reviewOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+                $reviewOutput->writeln('<comment>Interactive editor unavailable. Review the generated release notes below.</comment>');
+                $reviewOutput->writeln($releaseNotes, OutputInterface::OUTPUT_RAW);
+            }
+        }
+
         if ($dryRun) {
             $this->validateRelease($input, $output, $repository, $branch, $nextVersion, $branchSha);
             $output->writeln(sprintf('Would create %s "%s" with tag "%s" in "%s".', $releaseType, $name, $nextVersion, $repository));
@@ -583,10 +593,6 @@ class CreateRelease extends BaseCommand
      */
     private function editReleaseNotes(string $releaseNotes, string $defaultEditor): string
     {
-        if (!Process::isTtySupported()) {
-            throw new RuntimeException('Cannot launch interactive editor: no TTY detected. Use --no-edit or run in an interactive terminal.');
-        }
-
         $editor = getenv('VISUAL') ?: getenv('EDITOR') ?: $defaultEditor;
         $tmpFile = tempnam(sys_get_temp_dir(), 'release_notes_');
         if (false === $tmpFile) {
