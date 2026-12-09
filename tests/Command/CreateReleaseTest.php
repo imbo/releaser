@@ -23,10 +23,12 @@ use ImboReleaser\TestHttpClientTrait;
 use ImboReleaser\Version;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 use function sprintf;
@@ -1697,6 +1699,49 @@ class CreateReleaseTest extends TestCase
         $this->assertSame(CreateRelease::ABORTED, $commandTester->getStatusCode());
         $this->assertStringNotContainsString('Release created', $commandTester->getDisplay());
         $this->assertCount(4, $history);
+    }
+
+    #[TestWith([false], 'interactive release')]
+    #[TestWith([true], 'interactive dry run')]
+    public function testPreviewsReleaseNotesWhenTtyIsUnavailable(bool $dryRun): void
+    {
+        if (Process::isTtySupported()) {
+            $this->markTestSkipped('This test requires an environment without TTY mode.');
+        }
+
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add <info>export</info>',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json([])),
+            new Response(200, [], $this->json([['sha' => 'merge1']])),
+        );
+        $tester = new CommandTester($this->createCommand($guzzleClient));
+        $tester->setInputs($dryRun ? [] : ['no']);
+        $tester->execute(
+            ['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => $dryRun],
+            ['capture_stderr_separately' => true],
+        );
+
+        $this->assertCount(4, $history);
+        $notes = 'feat: add <info>export</info>';
+        if ($dryRun) {
+            $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+            $this->assertSame(1, substr_count($tester->getDisplay(), $notes));
+            $this->assertSame('', $tester->getErrorOutput());
+
+            return;
+        }
+
+        $this->assertSame(CreateRelease::ABORTED, $tester->getStatusCode());
+        $this->assertStringNotContainsString($notes, $tester->getDisplay());
+        $this->assertMatchesRegularExpression(
+            '/'.preg_quote($notes, '/').'.*Do you want to continue\?/s',
+            $tester->getErrorOutput(),
+        );
     }
 
     public function testInvalidTemplate(): void
