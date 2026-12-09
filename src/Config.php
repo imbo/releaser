@@ -47,7 +47,7 @@ class Config implements ConfigInterface
     public function filterPullRequest(ReleasePullRequest $pullRequest): bool
     {
         return
-            !in_array($pullRequest->user->login, $this->usernamesToExclude(), true)
+            !in_array($pullRequest->user?->login, $this->usernamesToExclude(), true)
             && empty(array_intersect($this->pullRequestLabelsToExclude(), $pullRequest->labels));
     }
 

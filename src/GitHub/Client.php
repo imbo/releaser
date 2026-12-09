@@ -86,7 +86,8 @@ final readonly class Client
     /**
      * Get merged pull requests across all branches in the given repository.
      *
-     * Drafts and pull requests missing either a user or a merged timestamp are skipped.
+     * Drafts and pull requests missing a merged timestamp are skipped. Pull requests with missing
+     * authors are preserved so their changes still affect release calculation.
      *
      * The returned pull requests use GitHub's creation-date descending order.
      *
@@ -131,7 +132,7 @@ final readonly class Client
                 }
 
                 $author = $node['author'] ?? null;
-                if (false !== ($node['isDraft'] ?? false) || null === $author || null === ($node['mergedAt'] ?? null)) {
+                if (false !== ($node['isDraft'] ?? false) || null === ($node['mergedAt'] ?? null)) {
                     continue;
                 }
 
@@ -158,7 +159,7 @@ final readonly class Client
                     'body' => $node['body'] ?? null,
                     'merged_at' => $node['mergedAt'],
                     'base' => ['ref' => $node['baseRefName'] ?? null],
-                    'user' => ['login' => $login],
+                    'user' => null === $author ? null : ['login' => $login],
                     'merge_commit_sha' => $sha,
                     'labels' => $this->getPullRequestLabels($repository, $number, $node['labels'] ?? null),
                 ]);

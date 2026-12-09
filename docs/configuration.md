@@ -38,6 +38,8 @@ return new class extends Config {
 
 By default, pull requests authored by `dependabot[bot]` and pull requests labelled `skip-release` are excluded. Excluded pull requests are not included in release notes and do not affect the calculated version.
 
+Pull requests whose authors are no longer available still affect version calculation and appear in release notes, but have no author attribution and are not listed as new contributors. Their `user` property is `null` on both `PullRequest` and `ReleasePullRequest`; custom filters and templates should handle this case.
+
 ## Where the configuration is loaded from
 
 You can choose a configuration file with the `--config` / `-c` option. Otherwise the application checks the following locations in order and uses the first configuration file it finds:

@@ -6,6 +6,7 @@ use DateMalformedStringException;
 use DateTimeImmutable;
 use ImboReleaser\Exception\InvalidArgumentException;
 
+use function array_key_exists;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -15,7 +16,7 @@ final readonly class PullRequest
 {
     public function __construct(
         public int $number,
-        public User $user,
+        public ?User $user,
         public DateTimeImmutable $mergedAt,
         public string $rawMessage,
         public string $baseRef,
@@ -39,14 +40,18 @@ final readonly class PullRequest
             throw new InvalidArgumentException(sprintf('Missing required "number" key: %s', var_export($data, true)));
         }
 
-        $user = $data['user'] ?? null;
-        if (!is_array($user)) {
+        if (!array_key_exists('user', $data) || (null !== $data['user'] && !is_array($data['user']))) {
             throw new InvalidArgumentException(sprintf('Missing required "user" key: %s', var_export($data, true)));
         }
 
-        $login = $user['login'] ?? null;
-        if (!is_string($login)) {
-            throw new InvalidArgumentException(sprintf('Missing required "user.login" key: %s', var_export($data, true)));
+        $author = null;
+        if (null !== $data['user']) {
+            $login = $data['user']['login'] ?? null;
+            if (!is_string($login)) {
+                throw new InvalidArgumentException(sprintf('Missing required "user.login" key: %s', var_export($data, true)));
+            }
+
+            $author = new User($login);
         }
 
         $message = $data['title'] ?? null;
@@ -89,6 +94,6 @@ final readonly class PullRequest
             throw new InvalidArgumentException(sprintf('Invalid "merge_commit_sha" for pull request #%d', $number));
         }
 
-        return new self($number, new User($login), $mergedAtDateTime, $message, $ref, $labels, $mergeCommitSha);
+        return new self($number, $author, $mergedAtDateTime, $message, $ref, $labels, $mergeCommitSha);
     }
 }

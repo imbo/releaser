@@ -17,7 +17,7 @@ final readonly class ReleasePullRequest
      */
     public function __construct(
         public int $number,
-        public User $user,
+        public ?User $user,
         public DateTimeImmutable $mergedAt,
         public Message $message,
         public string $baseRef,
