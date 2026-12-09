@@ -9,6 +9,7 @@ use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\PullRequest;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
+use ImboReleaser\GitHub\Repository;
 use ImboReleaser\GitHub\User;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,6 +40,14 @@ class ConfigTest extends TestCase
         ], $config->pullRequestGroups());
         $this->assertSame('Other Changes ✨', $config->fallbackGroup());
         $this->assertSame('vi', $config->editor());
+    }
+
+    public function testReleaseValidationIsOptionalByDefault(): void
+    {
+        $config = new Config();
+
+        $config->validateRelease(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('v1.0.0'), 'snapshotSha');
+        $this->assertSame('v0.1.0', (string) $config->initialVersion());
     }
 
     public function testDefaultPoliciesCanBeExtended(): void

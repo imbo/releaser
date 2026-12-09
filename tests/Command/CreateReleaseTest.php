@@ -18,6 +18,7 @@ use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\Client;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
+use ImboReleaser\GitHub\Repository;
 use ImboReleaser\TestHttpClientTrait;
 use ImboReleaser\Version;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +37,179 @@ use const PHP_INT_MAX;
 class CreateReleaseTest extends TestCase
 {
     use TestHttpClientTrait;
+
+    /**
+     * @return iterable<string,array{initial:bool,dryRun:bool,prerelease:?string,draft:bool,interactive:bool,expected:string}>
+     */
+    public static function validatedReleaseProvider(): iterable
+    {
+        yield 'initial interactive release' => ['initial' => true, 'dryRun' => false, 'prerelease' => null, 'draft' => false, 'interactive' => true, 'expected' => 'v0.1.0'];
+        yield 'initial dry run' => ['initial' => true, 'dryRun' => true, 'prerelease' => null, 'draft' => false, 'interactive' => false, 'expected' => 'v0.1.0'];
+        yield 'stable dry run' => ['initial' => false, 'dryRun' => true, 'prerelease' => null, 'draft' => false, 'interactive' => false, 'expected' => 'v1.1.0'];
+        yield 'non-interactive release' => ['initial' => false, 'dryRun' => false, 'prerelease' => null, 'draft' => false, 'interactive' => false, 'expected' => 'v1.1.0'];
+        yield 'draft prerelease' => ['initial' => false, 'dryRun' => false, 'prerelease' => 'rc', 'draft' => true, 'interactive' => true, 'expected' => 'v1.1.0-rc.1'];
+        yield 'prerelease dry run' => ['initial' => false, 'dryRun' => true, 'prerelease' => 'rc', 'draft' => false, 'interactive' => false, 'expected' => 'v1.1.0-rc.1'];
+    }
+
+    /**
+     * @return iterable<string,array{initial:bool,dryRun:bool,prerelease:?string,draft:bool,interactive:bool,expected:string,skipValidation:bool}>
+     */
+    public static function releaseValidationProvider(): iterable
+    {
+        foreach (self::validatedReleaseProvider() as $name => $arguments) {
+            yield $name => [...$arguments, 'skipValidation' => false];
+            yield $name.' skipping validation' => [...$arguments, 'skipValidation' => true];
+        }
+    }
+
+    #[DataProvider('releaseValidationProvider')]
+    public function testRunsConfiguredValidationUnlessSkipped(bool $initial, bool $dryRun, ?string $prerelease, bool $draft, bool $interactive, string $expected, bool $skipValidation): void
+    {
+        $responses = [
+            new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add export',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json($initial ? [] : [['name' => 'v1.0.0', 'commit' => ['sha' => 'tagSha']]])),
+            new Response(200, [], $this->json($initial ? [['sha' => 'merge1']] : ['commits' => [['sha' => 'merge1']]])),
+        ];
+        if (!$dryRun) {
+            $responses[] = new Response(201, [], $this->json(['sha' => 'newTagSha']));
+            $responses[] = new Response(201);
+            $responses[] = new Response(201, [], $this->json([
+                'name' => $expected, 'tag_name' => $expected, 'html_url' => 'https://github.com/owner/repo/releases/tag/'.$expected,
+                'created_at' => '2026-01-02T00:00:00Z', 'draft' => $draft,
+            ]));
+        }
+        [$guzzleClient, $history] = $this->getGuzzleClient(...$responses);
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($skipValidation ? $this->never() : $this->once())->method('validateRelease')
+            ->with(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString($expected), 'snapshotSha')
+            ->willReturnCallback(function () use ($history): void {
+                $this->assertCount(4, $history);
+            });
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        $tester->setInputs(['yes']);
+        $input = ['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true, '--dry-run' => $dryRun, '--draft' => $draft, '--skip-pre-release-checks' => $skipValidation];
+        if (null !== $prerelease) {
+            $input['--prerelease'] = $prerelease;
+        }
+        $tester->execute($input, ['interactive' => $interactive]);
+
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertCount($dryRun ? 4 : 7, $history);
+        $this->assertStringContainsString($dryRun ? 'Would create' : 'Release created', $tester->getDisplay());
+        if ($skipValidation) {
+            $this->assertStringContainsString('Skipping configured pre-release checks (--skip-pre-release-checks).', $tester->getDisplay());
+        } else {
+            $this->assertStringNotContainsString('Skipping configured pre-release checks', $tester->getDisplay());
+        }
+        if (!$dryRun) {
+            /** @var array{object:string} $tagPayload */
+            $tagPayload = json_decode((string) $history[4]['request']->getBody(), true);
+            $this->assertSame('snapshotSha', $tagPayload['object']);
+        }
+    }
+
+    /**
+     * @return iterable<string,array{dryRun:bool}>
+     */
+    public static function rejectedReleaseProvider(): iterable
+    {
+        yield 'real release' => ['dryRun' => false];
+        yield 'dry run' => ['dryRun' => true];
+    }
+
+    #[DataProvider('rejectedReleaseProvider')]
+    public function testFailedReleaseValidationStopsBeforeAnyWrite(bool $dryRun): void
+    {
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add export',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json([])),
+            new Response(200, [], $this->json([['sha' => 'merge1']])),
+        );
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($this->once())->method('validateRelease')
+            ->with(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('v0.1.0'), 'snapshotSha')
+            ->willThrowException(new RuntimeException('Cross-platform tests is still queued for snapshotSha. Retry after it completes.'));
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Cross-platform tests is still queued for snapshotSha');
+        try {
+            $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => $dryRun], ['interactive' => false]);
+        } finally {
+            $this->assertCount(4, $history);
+            $this->assertStringNotContainsString('Would create', $tester->getDisplay());
+            $this->assertStringNotContainsString('Release created', $tester->getDisplay());
+        }
+    }
+
+    #[DataProvider('rejectedReleaseProvider')]
+    public function testCanBypassFailingConfiguredChecks(bool $dryRun): void
+    {
+        $responses = [
+            new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add export',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json([])),
+            new Response(200, [], $this->json([['sha' => 'merge1']])),
+        ];
+        if (!$dryRun) {
+            $responses[] = new Response(201, [], $this->json(['sha' => 'newTagSha']));
+            $responses[] = new Response(201);
+            $responses[] = new Response(201, [], $this->json([
+                'name' => 'v0.1.0', 'tag_name' => 'v0.1.0', 'html_url' => 'https://github.com/owner/repo/releases/tag/v0.1.0',
+                'created_at' => '2026-01-02T00:00:00Z',
+            ]));
+        }
+        [$guzzleClient, $history] = $this->getGuzzleClient(...$responses);
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($this->never())->method('validateRelease')
+            ->willThrowException(new RuntimeException('Releases are frozen.'));
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => $dryRun, '--skip-pre-release-checks' => true], ['interactive' => false]);
+
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('Skipping configured pre-release checks (--skip-pre-release-checks).', $tester->getDisplay());
+        $this->assertStringContainsString($dryRun ? 'Would create' : 'Release created', $tester->getDisplay());
+        $this->assertCount($dryRun ? 4 : 7, $history);
+    }
+
+    public function testValidatesReleaseWithDirectConfigInterfaceImplementation(): void
+    {
+        [$guzzleClient] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: add export',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json([])),
+            new Response(200, [], $this->json([['sha' => 'merge1']])),
+        );
+        $config = $this->createMock(ConfigInterface::class);
+        $config->method('template')->willReturn((new Config())->template());
+        $config->method('initialVersion')->willReturn(Version::fromString('v0.1.0'));
+        $config->method('filterPullRequest')->willReturn(true);
+        $config->expects($this->once())->method('validateRelease')
+            ->with(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('v0.1.0'), 'snapshotSha');
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => true], ['interactive' => false]);
+
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('Would create', $tester->getDisplay());
+    }
 
     /**
      * @return iterable<string,array{branch:string,title:string,current:?string,expected:string,prerelease:?string,dryRun:bool}>
@@ -69,8 +243,10 @@ class CreateReleaseTest extends TestCase
             new Response(200, [], $this->json(null === $current ? [] : [['name' => $current, 'commit' => ['sha' => 'tagSha']]])),
             new Response(200, [], $this->json(null === $current ? $commits : ['commits' => $commits])),
         );
-        $tester = new CommandTester($this->createCommand($guzzleClient));
-        $input = ['--repository' => 'owner/repo', '--branch' => $branch, '--no-edit' => true, '--dry-run' => $dryRun];
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($this->never())->method('validateRelease');
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        $input = ['--repository' => 'owner/repo', '--branch' => $branch, '--no-edit' => true, '--dry-run' => $dryRun, '--skip-pre-release-checks' => true];
         if (null !== $prerelease) {
             $input['--prerelease'] = $prerelease;
         }
@@ -316,7 +492,10 @@ class CreateReleaseTest extends TestCase
             $this->fail(sprintf('Unexpected request: %s %s', $request->getMethod(), $url));
         };
         $handler = HandlerStack::create(new MockHandler(array_fill(0, 8, $respond)));
-        $tester = new CommandTester($this->createCommand(new GuzzleClient(['handler' => $handler])));
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($this->once())->method('validateRelease')
+            ->with(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString($expectedVersion), 'snapshotSha');
+        $tester = new CommandTester($this->createCommand(new GuzzleClient(['handler' => $handler]), $config));
         $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true], ['interactive' => false]);
 
         $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
@@ -1050,7 +1229,17 @@ class CreateReleaseTest extends TestCase
         }
     }
 
-    public function testRejectsExistingTagExcludedByFilter(): void
+    /**
+     * @return iterable<string,array{skipValidation:bool}>
+     */
+    public static function validationBypassProvider(): iterable
+    {
+        yield 'validation enabled' => ['skipValidation' => false];
+        yield 'validation skipped' => ['skipValidation' => true];
+    }
+
+    #[DataProvider('validationBypassProvider')]
+    public function testRejectsExistingTagExcludedByFilter(bool $skipValidation): void
     {
         $config = new class extends Config {
             public function filterTag(ReleaseTag $tag): bool
@@ -1078,7 +1267,7 @@ class CreateReleaseTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Tag "v0.1.0" already exists in repository "owner/repo".');
-        $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true], ['interactive' => false]);
+        $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true, '--skip-pre-release-checks' => $skipValidation], ['interactive' => false]);
     }
 
     public function testReleaseWithExistingTag(): void
@@ -1498,7 +1687,9 @@ class CreateReleaseTest extends TestCase
             new Response(200, [], $this->json([])), // tags
             new Response(200, [], $this->json([['sha' => 'merge1']])), // snapshot commits
         );
-        $command = $this->createCommand($guzzleClient);
+        $config = $this->createPartialMock(Config::class, ['validateRelease']);
+        $config->expects($this->never())->method('validateRelease');
+        $command = $this->createCommand($guzzleClient, $config);
         $commandTester = new CommandTester($command);
         $commandTester->setInputs($answers);
         $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true]);

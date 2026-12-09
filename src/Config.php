@@ -7,6 +7,7 @@ use ImboReleaser\Exception\RuntimeException;
 use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
+use ImboReleaser\GitHub\Repository;
 
 use function dirname;
 use function in_array;
@@ -116,6 +117,10 @@ class Config implements ConfigInterface
         if (Version::LOWER === $version->compareTo($minimum) || Version::GREATER === $version->compareTo($maximum)) {
             throw new RuntimeException(sprintf('Cannot release version "%s" from maintenance branch "%s": the version is outside its release line. Review the pull requests or initialVersion(), or select a compatible release branch.', $version, $branch->name));
         }
+    }
+
+    public function validateRelease(Repository $repository, Branch $branch, Version $version, string $commitSha): void
+    {
     }
 
     public function getLatestTagForBranch(Branch $branch, array $tags): ?ReleaseTag
