@@ -335,7 +335,8 @@ class CreateRelease extends BaseCommand
      *
      * Check all merged pull requests in the repository, regardless of branch, title, or filters.
      * Contributors with a pull request outside this release are excluded. For new contributors,
-     * use their earliest merged pull request in the release and sort by username.
+     * use their earliest merged pull request in the release and sort by username. Pull requests
+     * without an author cannot identify a new contributor.
      *
      * @param list<PullRequest>        $pullRequests
      * @param list<ReleasePullRequest> $pullRequestsInRelease
@@ -350,11 +351,13 @@ class CreateRelease extends BaseCommand
         $newContributors = [];
         foreach ($pullRequestsInRelease as $pullRequest) {
             $releaseNumbers[$pullRequest->number] = true;
-            $newContributors[$pullRequest->user->login] = $pullRequest;
+            if (null !== $pullRequest->user) {
+                $newContributors[$pullRequest->user->login] = $pullRequest;
+            }
         }
 
         foreach ($pullRequests as $pullRequest) {
-            if (!isset($releaseNumbers[$pullRequest->number])) {
+            if (null !== $pullRequest->user && !isset($releaseNumbers[$pullRequest->number])) {
                 unset($newContributors[$pullRequest->user->login]);
             }
         }

@@ -109,22 +109,24 @@ class ConfigTest extends TestCase
     }
 
     /**
-     * @return iterable<string,array{message:string,user:string,labels:list<string>,valid:bool}>
+     * @return iterable<string,array{message:string,user:?string,labels:list<string>,valid:bool}>
      */
     public static function filterPullRequestProvider(): iterable
     {
         yield 'conventional commit' => ['message' => 'feat: add new feature', 'user' => 'login', 'labels' => [], 'valid' => true];
         yield 'excluded label' => ['message' => 'feat: add new feature', 'user' => 'login', 'labels' => ['skip-release'], 'valid' => false];
         yield 'excluded user' => ['message' => 'feat: add new feature', 'user' => 'dependabot[bot]', 'labels' => [], 'valid' => false];
+        yield 'missing user' => ['message' => 'feat: add new feature', 'user' => null, 'labels' => [], 'valid' => true];
+        yield 'missing user with excluded label' => ['message' => 'feat: add new feature', 'user' => null, 'labels' => ['skip-release'], 'valid' => false];
     }
 
     /**
      * @param list<string> $labels
      */
     #[DataProvider('filterPullRequestProvider')]
-    public function testFilterPullRequest(string $message, string $user, array $labels, bool $valid): void
+    public function testFilterPullRequest(string $message, ?string $user, array $labels, bool $valid): void
     {
-        $pullRequest = ReleasePullRequest::fromPullRequest(new PullRequest(123, new User($user), new DateTimeImmutable(), $message, 'main', $labels));
+        $pullRequest = ReleasePullRequest::fromPullRequest(new PullRequest(123, null === $user ? null : new User($user), new DateTimeImmutable(), $message, 'main', $labels));
 
         $this->assertSame($valid, (new Config())->filterPullRequest($pullRequest));
     }

@@ -152,12 +152,30 @@ class PullRequestTest extends TestCase
             ],
         ]);
         $this->assertSame(123, $pullRequest->number);
+        $this->assertNotNull($pullRequest->user);
         $this->assertSame('johndoe', $pullRequest->user->login);
         $this->assertSame('2024-01-01T00:00:00+00:00', $pullRequest->mergedAt->format('c'));
         $this->assertStringStartsWith('feat: add new feature', $pullRequest->rawMessage);
         $this->assertStringContainsString('This is the body of the pull request.', $pullRequest->rawMessage);
         $this->assertSame('main', $pullRequest->baseRef);
         $this->assertSame(['bug', 'enhancement'], $pullRequest->labels);
+        $this->assertSame('mergeSha', $pullRequest->mergeCommitSha);
+    }
+
+    public function testFromAPIWithMissingAuthor(): void
+    {
+        $pullRequest = PullRequest::fromAPI([
+            'number' => 123,
+            'user' => null,
+            'title' => 'feat!: remove the old API',
+            'merged_at' => '2024-01-01T00:00:00Z',
+            'base' => ['ref' => 'main'],
+            'merge_commit_sha' => 'mergeSha',
+        ]);
+
+        $this->assertSame(123, $pullRequest->number);
+        $this->assertNull($pullRequest->user);
+        $this->assertSame('feat!: remove the old API', $pullRequest->rawMessage);
         $this->assertSame('mergeSha', $pullRequest->mergeCommitSha);
     }
 }

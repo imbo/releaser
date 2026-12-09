@@ -1128,6 +1128,63 @@ class CreateReleaseTest extends TestCase
         $this->assertSame('v1.0.1', $tagData['tag']);
     }
 
+    /**
+     * @return iterable<string,array{title:string,initial:bool,knownAuthor:bool,expected:string}>
+     */
+    public static function missingAuthorReleaseProvider(): iterable
+    {
+        yield 'breaking change alongside known author' => ['title' => 'feat!: remove the old API', 'initial' => false, 'knownAuthor' => true, 'expected' => 'v2.0.0'];
+        yield 'feature' => ['title' => 'feat: add an API', 'initial' => false, 'knownAuthor' => false, 'expected' => 'v1.1.0'];
+        yield 'fix' => ['title' => 'fix: correct the API', 'initial' => false, 'knownAuthor' => false, 'expected' => 'v1.0.1'];
+        yield 'breaking footer' => ['title' => "fix: change the API\n\nBREAKING CHANGE: migrate to the new API", 'initial' => false, 'knownAuthor' => false, 'expected' => 'v2.0.0'];
+        yield 'initial release' => ['title' => 'feat: add an API', 'initial' => true, 'knownAuthor' => false, 'expected' => 'v0.1.0'];
+    }
+
+    #[DataProvider('missingAuthorReleaseProvider')]
+    public function testMissingAuthorsDoNotExcludeReleaseChanges(string $title, bool $initial, bool $knownAuthor, string $expected): void
+    {
+        $pullRequests = [[
+            'number' => 1, 'author' => null, 'title' => $title,
+            'mergedAt' => '2024-03-01T00:00:00Z', 'baseRefName' => 'main',
+            'mergeCommit' => ['oid' => 'merge1'],
+        ], [
+            'number' => 3, 'author' => null, 'title' => 'fix: change on another branch',
+            'mergedAt' => '2024-01-01T00:00:00Z', 'baseRefName' => '1.x',
+            'mergeCommit' => ['oid' => 'merge3'],
+        ]];
+        $commits = [['sha' => 'merge1']];
+        if ($knownAuthor) {
+            $pullRequests[] = [
+                'number' => 2, 'author' => ['login' => 'alice'], 'title' => 'fix: correct a typo',
+                'mergedAt' => '2024-03-02T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge2'],
+            ];
+            $commits[] = ['sha' => 'merge2'];
+        }
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
+            $this->pullRequestsResponse($pullRequests),
+            new Response(200, [], $this->json($initial ? [] : [['name' => 'v1.0.0', 'commit' => ['sha' => 'tagSha']]])),
+            new Response(200, [], $this->json($initial ? $commits : ['commits' => $commits])),
+        );
+        $tester = new CommandTester($this->createCommand($guzzleClient));
+        $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => true], ['interactive' => false]);
+
+        $display = $tester->getDisplay();
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('with tag "'.$expected.'"', $display);
+        $this->assertStringContainsString('API in https://github.com/owner/repo/pull/1', $display);
+        $this->assertStringNotContainsString('by @ in', $display);
+        $this->assertStringNotContainsString('change on another branch', $display);
+        if ($knownAuthor) {
+            $this->assertStringContainsString('fix: correct a typo by @alice', $display);
+            $this->assertStringContainsString('## New Contributors'."\n".'* @alice made their first contribution in https://github.com/owner/repo/pull/2', $display);
+        } else {
+            $this->assertStringNotContainsString('## New Contributors', $display);
+        }
+        $this->assertCount(4, $history);
+    }
+
     public function testNewContributorsAreDeterminedByMergeDate(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(

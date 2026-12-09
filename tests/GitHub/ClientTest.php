@@ -56,6 +56,7 @@ class ClientTest extends TestCase
 
         $this->assertCount(1, $pullRequests);
         $this->assertSame('mergeSha', $pullRequests[0]->mergeCommitSha);
+        $this->assertNotNull($pullRequests[0]->user);
         $this->assertSame('dependabot[bot]', $pullRequests[0]->user->login);
         $this->assertSame(['dependencies', 'skip-release'], $pullRequests[0]->labels);
         $this->assertCount(2, $history);
@@ -735,7 +736,7 @@ class ClientTest extends TestCase
         $this->assertSame(2, $pullRequests[0]->number);
     }
 
-    public function testGetAllMergedPullRequestsSkipsMissingUser(): void
+    public function testGetAllMergedPullRequestsPreservesMissingUser(): void
     {
         [$guzzleClient] = $this->getGuzzleClient(
             $this->pullRequestsResponse([
@@ -746,8 +747,12 @@ class ClientTest extends TestCase
 
         $pullRequests = iterator_to_array((new Client($guzzleClient))->getAllMergedPullRequests(new Repository('owner', 'repo')));
 
-        $this->assertCount(1, $pullRequests);
-        $this->assertSame(2, $pullRequests[0]->number);
+        $this->assertCount(2, $pullRequests);
+        $this->assertSame(1, $pullRequests[0]->number);
+        $this->assertNull($pullRequests[0]->user);
+        $this->assertSame(2, $pullRequests[1]->number);
+        $this->assertNotNull($pullRequests[1]->user);
+        $this->assertSame('user2', $pullRequests[1]->user->login);
     }
 
     /**
