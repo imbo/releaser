@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\Response;
 use ImboReleaser\Exception\InvalidArgumentException;
 use ImboReleaser\Exception\ReleaseCreationException;
 use ImboReleaser\Exception\RuntimeException;
+use ImboReleaser\Exception\TagCreationException;
 use ImboReleaser\TestHttpClientTrait;
 use ImboReleaser\Version;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -584,9 +585,31 @@ class ClientTest extends TestCase
             new Response(422), // tag reference creation
         );
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(TagCreationException::class);
         $this->expectExceptionMessage('Failed to create tag reference for version "1.0.0" and sha "tag-sha-456", got: "422 Unprocessable Entity"');
         (new Client($guzzleClient))->createRelease(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('1.0.0'), 'some message');
+    }
+
+    public function testCreateReleaseWithLostTagReferenceResponse(): void
+    {
+        $failure = new ConnectException('Response connection lost', new Request('POST', '/repos/owner/repo/git/refs'));
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(201, [], $this->json(['sha' => 'tagSha'])),
+            $failure,
+        );
+
+        try {
+            (new Client($guzzleClient))->createRelease(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('v1.0.0'), 'Release notes', commitSha: 'branchSha');
+            $this->fail('Expected unconfirmed tag reference creation.');
+        } catch (TagCreationException $e) {
+            $this->assertSame($failure, $e->getPrevious());
+            $this->assertStringContainsString('Failed to create tag reference for version "v1.0.0"', $e->getMessage());
+            $this->assertStringContainsString('no response', $e->getMessage());
+        }
+
+        $this->assertCount(2, $history);
+        $this->assertSame('POST', $history[1]['request']->getMethod());
+        $this->assertSame('/repos/owner/repo/git/refs', $history[1]['request']->getRequestTarget());
     }
 
     public function testCreateReleaseWithServerErrorWhenCreatingRelease(): void

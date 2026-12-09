@@ -13,6 +13,7 @@ use ImboReleaser\Config\Resolver;
 use ImboReleaser\ConfigInterface;
 use ImboReleaser\Exception\InvalidArgumentException;
 use ImboReleaser\Exception\RuntimeException;
+use ImboReleaser\Exception\TagCreationException;
 use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\Client;
 use ImboReleaser\GitHub\ReleasePullRequest;
@@ -1346,6 +1347,66 @@ class CreateReleaseTest extends TestCase
         RELEASE_NOTES;
         $this->assertStringContainsString($releaseNotes, $commandTester->getDisplay());
         $this->assertCount(4, $history);
+    }
+
+    /**
+     * @return iterable<string,array{failure:Response|Throwable}>
+     */
+    public static function tagReferenceCreationFailureProvider(): iterable
+    {
+        yield 'lost response' => ['failure' => new ConnectException('Response connection lost', new Request('POST', '/repos/owner/repo/git/refs'))];
+        yield 'server error' => ['failure' => new Response(503)];
+        yield 'rejected request' => ['failure' => new Response(422)];
+    }
+
+    #[DataProvider('tagReferenceCreationFailureProvider')]
+    public function testWarnsToInspectTagsWhenReferenceCreationIsUnconfirmed(Response|Throwable $failure): void
+    {
+        $config = new class extends Config {
+            public function gitHubRepository(): string
+            {
+                return 'default/repo';
+            }
+
+            protected function initialVersionString(): string
+            {
+                return "-release'&v1.2.3";
+            }
+        };
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat: new feature',
+                'mergedAt' => '2024-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'merge1'],
+            ]]),
+            new Response(200, [], $this->json([])),
+            new Response(200, [], $this->json([['sha' => 'merge1']])),
+            new Response(201, [], $this->json(['sha' => 'tagSha'])),
+            $failure,
+        );
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+
+        try {
+            $tester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true], ['interactive' => false]);
+            $this->fail('Expected a tag reference creation error.');
+        } catch (RuntimeException $e) {
+            $this->assertInstanceOf(TagCreationException::class, $e->getPrevious());
+            $this->assertStringContainsString("Tag \"-release'&v1.2.3\" creation in repository \"owner/repo\" could not be confirmed", $e->getMessage());
+            $this->assertStringContainsString('The tag may already exist', $e->getMessage());
+            $this->assertStringContainsString('GitHub release creation was not attempted', $e->getMessage());
+            $this->assertStringContainsString('https://github.com/owner/repo/tags', $e->getMessage());
+            $this->assertStringContainsString('https://github.com/owner/repo/releases', $e->getMessage());
+            $this->assertStringContainsString('An existing stable tag will be treated as a previous release on retry', $e->getMessage());
+            $this->assertStringContainsString('Only if it is an orphaned tag from this attempt', $e->getMessage());
+            $this->assertStringContainsString('imbo-releaser delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg("-release'&v1.2.3"), $e->getMessage());
+            $this->assertStringNotContainsString('was created', $e->getMessage());
+        }
+
+        $this->assertCount(6, $history);
+        $this->assertSame('POST', $history[5]['request']->getMethod());
+        $this->assertSame('/repos/owner/repo/git/refs', $history[5]['request']->getRequestTarget());
+        $this->assertStringNotContainsString('Release created', $tester->getDisplay());
     }
 
     /**
