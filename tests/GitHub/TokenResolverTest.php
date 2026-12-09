@@ -150,6 +150,108 @@ class TokenResolverTest extends TestCase
         $this->assertSame('github-cli-token', $resolver->getGitHubToken());
     }
 
+    /**
+     * @return iterable<string,array{output:string,expected:string}>
+     */
+    public static function cachedCliTokenProvider(): iterable
+    {
+        yield 'trimmed token' => ['output' => "github-cli-token\n", 'expected' => 'github-cli-token'];
+        yield 'zero token' => ['output' => "0\n", 'expected' => '0'];
+    }
+
+    #[DataProvider('cachedCliTokenProvider')]
+    public function testCachesSuccessfulCliToken(string $output, string $expected): void
+    {
+        $calls = 0;
+        $resolver = new TokenResolver($this->tmpDir, static function () use (&$calls, $output): string {
+            ++$calls;
+
+            return $output;
+        });
+
+        for ($i = 0; $i < 10; ++$i) {
+            $this->assertSame($expected, $resolver->getGitHubToken());
+        }
+        $this->assertSame(1, $calls);
+    }
+
+    /**
+     * @return iterable<string,array{source:string}>
+     */
+    public static function cachedEnvironmentTokenProvider(): iterable
+    {
+        yield 'server' => ['source' => 'server'];
+        yield 'env' => ['source' => 'env'];
+        yield 'process' => ['source' => 'process'];
+    }
+
+    #[DataProvider('cachedEnvironmentTokenProvider')]
+    public function testCachesSuccessfulEnvironmentToken(string $source): void
+    {
+        match ($source) {
+            'server' => $_SERVER['GITHUB_TOKEN'] = 'original-token',
+            'env' => $_ENV['GITHUB_TOKEN'] = 'original-token',
+            default => putenv('GITHUB_TOKEN=original-token'),
+        };
+        $resolver = $this->tokenResolver('github-cli-token');
+
+        $this->assertSame('original-token', $resolver->getGitHubToken());
+        $_SERVER['GITHUB_TOKEN'] = 'changed-token';
+        $_ENV['GITHUB_TOKEN'] = 'changed-token';
+        putenv('GITHUB_TOKEN=changed-token');
+        $this->assertSame('original-token', $resolver->getGitHubToken());
+    }
+
+    public function testDoesNotReloadEnvFileAfterResolvingToken(): void
+    {
+        $envFile = $this->tmpDir.'/.env';
+        file_put_contents($envFile, "GITHUB_TOKEN=env-file-token\n");
+        $resolver = $this->tokenResolver('github-cli-token');
+
+        $this->assertSame('env-file-token', $resolver->getGitHubToken());
+        file_put_contents($envFile, "GITHUB_TOKEN='unterminated\n");
+        $this->assertSame('env-file-token', $resolver->getGitHubToken());
+    }
+
+    /**
+     * @return iterable<string,array{output:?string}>
+     */
+    public static function failedCliOutputProvider(): iterable
+    {
+        yield 'failed command' => ['output' => null];
+        yield 'empty output' => ['output' => " \n"];
+    }
+
+    #[DataProvider('failedCliOutputProvider')]
+    public function testRetriesResolutionAfterFailure(?string $output): void
+    {
+        $calls = 0;
+        $resolver = new TokenResolver($this->tmpDir, static function () use (&$calls, $output): ?string {
+            return 1 === ++$calls ? $output : "github-cli-token\n";
+        });
+
+        $this->assertNull($resolver->getGitHubToken());
+        $this->assertSame('github-cli-token', $resolver->getGitHubToken());
+        $this->assertSame('github-cli-token', $resolver->getGitHubToken());
+        $this->assertSame(2, $calls);
+    }
+
+    public function testCacheIsPerResolver(): void
+    {
+        $calls = 0;
+        $output = static function () use (&$calls): string {
+            return 'token-'.++$calls;
+        };
+        $first = new TokenResolver($this->tmpDir, $output);
+        $second = new TokenResolver($this->tmpDir, $output);
+
+        $this->assertSame('token-1', $first->getGitHubToken());
+        $this->assertSame('token-2', $second->getGitHubToken());
+        $this->assertSame('token-1', $first->getGitHubToken());
+        $this->assertSame('token-2', $second->getGitHubToken());
+        $this->assertSame(2, $calls);
+    }
+
     public function testReturnsNullWhenGitHubCliFails(): void
     {
         $resolver = $this->tokenResolver(null);
