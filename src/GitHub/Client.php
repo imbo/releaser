@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Header;
 use ImboReleaser\Exception\InvalidArgumentException;
 use ImboReleaser\Exception\ReleaseCreationException;
 use ImboReleaser\Exception\RuntimeException;
+use ImboReleaser\Exception\TagCreationException;
 use ImboReleaser\Version;
 use JsonException;
 use Psr\Http\Message\ResponseInterface;
@@ -567,7 +568,7 @@ final readonly class Client
                 ],
             ]);
         } catch (TransferException $e) {
-            throw new RuntimeException(sprintf('Failed to create tag reference for version "%s" and sha "%s", got: "%s"', $version, $tagData['sha'], $this->responseStatus($e)), previous: $e);
+            throw new TagCreationException(sprintf('Failed to create tag reference for version "%s" and sha "%s", got: "%s"', $version, $tagData['sha'], $this->responseStatus($e)), previous: $e);
         }
     }
 

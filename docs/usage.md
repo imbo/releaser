@@ -82,6 +82,8 @@ If no eligible pull requests are found, run `create` with `-v` to see which pull
 
 If release creation reports an error after creating a tag, inspect GitHub releases, including drafts, before deleting the tag or retrying: the release may already exist despite the error. The application does not automatically retry creation or delete the tag.
 
+If tag-reference creation cannot be confirmed, the tag may already exist even though GitHub release creation was not attempted. Inspect the repository's tags and releases, including drafts, before retrying. An existing stable tag will be treated as a previous release, potentially leaving its changes out of the next release. If you confirm that the tag is an orphan from the failed attempt and has no release, remove it using the printed `delete --tag-only` recovery command before retrying. Do not delete a tag belonging to an existing release.
+
 ### Example release workflow
 
 Imbo Releaser calculates the next version from the titles of merged pull requests. Use a [Conventional Commit](https://www.conventionalcommits.org/) title when creating a pull request:

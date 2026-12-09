@@ -6,6 +6,7 @@ use ImboReleaser\Console\ProgressIndicator;
 use ImboReleaser\Exception\InvalidArgumentException;
 use ImboReleaser\Exception\ReleaseCreationException;
 use ImboReleaser\Exception\RuntimeException;
+use ImboReleaser\Exception\TagCreationException;
 use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\PullRequest;
 use ImboReleaser\GitHub\ReleasePullRequest;
@@ -304,6 +305,8 @@ class CreateRelease extends BaseCommand
 
         try {
             $release = $this->gitHubClient->createRelease($repository, $branch, $nextVersion, $releaseNotes, $name, $draft, null !== $prereleaseIdentifier, $branchSha);
+        } catch (TagCreationException $e) {
+            throw new RuntimeException(sprintf('Tag "%s" creation in repository "%s" could not be confirmed. The tag may already exist. GitHub release creation was not attempted. Inspect tags (%s/tags) and releases, including drafts (%s/releases), before deleting the tag or retrying. An existing stable tag will be treated as a previous release on retry. Only if it is an orphaned tag from this attempt, remove it with: imbo-releaser delete --repository %s --tag-only -- %s', $nextVersion, $repository, $repository->url(), $repository->url(), escapeshellarg((string) $repository), escapeshellarg((string) $nextVersion)), previous: $e);
         } catch (ReleaseCreationException $e) {
             throw new RuntimeException(sprintf('Tag "%s" was created in repository "%s", but GitHub release creation could not be confirmed. The release may already exist. Inspect releases, including drafts, before deleting the tag or retrying: %s/releases (or imbo-releaser list --repository %s).', $nextVersion, $repository, $repository->url(), escapeshellarg((string) $repository)), previous: $e);
         }
