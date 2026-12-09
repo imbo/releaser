@@ -66,6 +66,10 @@ This command calculates the next version, generates release notes from the pull 
 
 Before fetching pull requests, the application resolves the selected branch to a commit identifier. Release calculation and tag creation use this same snapshot, even if the branch advances while you review the notes. Changes merged after the snapshot are left for a later release. This also applies to dry runs, but a separate `create` invocation resolves a new snapshot.
 
+Projects can configure optional [pre-release checks](configuration.md#pre-release-checks), such as requiring successful GitHub workflows for the selected snapshot. These checks run immediately before tag creation, after confirmation, and also before a dry-run preview. A failed check stops the release without creating a tag or GitHub release; resolve the reported prerequisite and retry.
+
+Pass `--skip-pre-release-checks` to skip configured pre-release checks, including during a dry run. Version bounds, duplicate-tag detection, and other normal release checks still apply. Only use this override when you have independently verified that the release is safe.
+
 When a previous tag exists, the application checks which pull requests added commits between that tag and the snapshot. For a first release, it checks which pull requests added commits reachable from the snapshot. It uses commit identifiers rather than dates, so differences between a commit's date and the time its pull request was merged do not cause already released changes to be included again. If GitHub does not provide the resulting commit's identifier for a pull request, that pull request is skipped and affects neither the release notes nor the next version, including for a first release.
 
 Pass `--name` to set the GitHub release name; otherwise the calculated version is used. Pass `--draft` to create the GitHub release as a draft.

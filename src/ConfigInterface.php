@@ -6,6 +6,7 @@ use ImboReleaser\Exception\RuntimeException;
 use ImboReleaser\GitHub\Branch;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
+use ImboReleaser\GitHub\Repository;
 
 interface ConfigInterface
 {
@@ -64,6 +65,21 @@ interface ConfigInterface
      * @throws RuntimeException if the version is incompatible with the branch's release line
      */
     public function validateVersionForBranch(Branch $branch, Version $version): void;
+
+    /**
+     * Return normally to accept the release, or throw RuntimeException to reject it.
+     *
+     * Unless skipped with --skip-pre-release-checks, called once after confirmation, immediately
+     * before tag creation. For dry runs, called before the preview without confirmation. The commit
+     * SHA is the pinned snapshot used for release calculation and tag creation, not necessarily
+     * the current branch head.
+     *
+     * Checks must be read-only, should use bounded timeouts, and should fail rather than wait
+     * indefinitely when prerequisites are missing or still running.
+     *
+     * @throws RuntimeException if the release is not ready
+     */
+    public function validateRelease(Repository $repository, Branch $branch, Version $version, string $commitSha): void;
 
     /**
      * Get the latest version for a given branch.

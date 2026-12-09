@@ -54,6 +54,45 @@ Configuration files are executable PHP. Only load files you trust, whether they 
 
 If a project relies on custom release logic, pass its configuration file explicitly with `--config`. Use an absolute path to select the same file regardless of your working directory.
 
+## Pre-release checks
+
+Override `validateRelease(Repository $repository, Branch $branch, Version $version, string $commitSha): void` in a configuration extending `Config` to add project-specific release checks. The default implementation does nothing. Return normally to accept the release, or throw `ImboReleaser\Exception\RuntimeException` with an actionable message to reject it. A rejected release exits with code `1` without creating a tag or GitHub release.
+
+The hook receives the selected repository and branch, the final calculated version (including any prerelease suffix), and the pinned commit SHA used to calculate the release and create its tag. Check that exact SHA rather than the latest branch head, which may have advanced.
+
+For a real release, the hook runs once after editing and confirmation, immediately before the first GitHub write. Non-interactive releases run it too. For `--dry-run`, it runs once before displaying the preview, without asking for confirmation. Declining confirmation or failing earlier release validation does not run the hook. It also applies to drafts, prereleases, and initial releases.
+
+Checks must be read-only so dry runs remain safe. Give external commands and API requests bounded timeouts, and fail with instructions to retry when a prerequisite is missing, queued, or still running. The tool does not automatically wait or retry the hook.
+
+Pass `--skip-pre-release-checks` to skip the configured hook for a real release or dry run. The command reports that these checks were skipped. This does not bypass built-in validation, such as maintenance-branch version bounds or duplicate-tag detection. Use this explicit override only when you have independently verified that releasing is safe.
+
+Configurations implementing `ConfigInterface` directly must implement `validateRelease()` too; leave its body empty if no checks are needed. Configurations extending `Config` inherit the no-op implementation.
+
+### Example: block releases during a freeze
+
+This check rejects releases when the `RELEASE_FREEZE` environment variable is set to `1`:
+
+```php
+<?php declare(strict_types=1);
+
+use ImboReleaser\Config;
+use ImboReleaser\Exception\RuntimeException;
+use ImboReleaser\GitHub\Branch;
+use ImboReleaser\GitHub\Repository;
+use ImboReleaser\Version;
+
+return new class extends Config {
+    public function validateRelease(Repository $repository, Branch $branch, Version $version, string $commitSha): void
+    {
+        if ('1' === getenv('RELEASE_FREEZE')) {
+            throw new RuntimeException('Releases are frozen. Retry after the freeze is lifted.');
+        }
+    }
+};
+```
+
+For workflow-based checks, require a successful run for `$commitSha`. Ensure workflows run on the final release commit; a PR-only run may check a different commit, especially after a squash merge.
+
 ## Release notes templates
 
 Release notes are generated using [Twig](https://twig.symfony.com/) templates. The default template groups changes by Conventional Commit type and credits the contributors.

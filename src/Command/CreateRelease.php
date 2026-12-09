@@ -86,6 +86,11 @@ class CreateRelease extends BaseCommand
                 'no-edit', null,
                 InputOption::VALUE_NONE,
                 'Don\'t edit automatically generated release notes.',
+            )
+            ->addOption(
+                'skip-pre-release-checks', null,
+                InputOption::VALUE_NONE,
+                'Skip configured pre-release checks.',
             );
     }
 
@@ -125,6 +130,13 @@ class CreateRelease extends BaseCommand
           When running interactively, the rendered release notes are opened in an
           editor (<info>$VISUAL</info>, <info>$EDITOR</info>, or the configured editor) before the release
           is created. Pass <info>--no-edit</info> to skip this step.
+
+        <comment>Pre-release checks</comment>
+          Configured pre-release checks run after confirmation, before creating a
+          tag or release. They also run before a dry-run preview. A failed check
+          stops the release; resolve the reported prerequisite and retry.
+          Pass <info>--skip-pre-release-checks</info> to skip configured checks. Built-in validation,
+          including version bounds and duplicate-tag checks, still applies.
         HELP;
     }
 
@@ -283,6 +295,7 @@ class CreateRelease extends BaseCommand
         /** @var bool */
         $dryRun = $input->getOption('dry-run');
         if ($dryRun) {
+            $this->validateRelease($input, $output, $repository, $branch, $nextVersion, $branchSha);
             $output->writeln(sprintf('Would create %s "%s" with tag "%s" in "%s".', $releaseType, $name, $nextVersion, $repository));
             $output->writeln('Release notes:');
             $output->writeln($releaseNotes, OutputInterface::OUTPUT_RAW);
@@ -303,6 +316,8 @@ class CreateRelease extends BaseCommand
             return self::ABORTED;
         }
 
+        $this->validateRelease($input, $output, $repository, $branch, $nextVersion, $branchSha);
+
         try {
             $release = $this->gitHubClient->createRelease($repository, $branch, $nextVersion, $releaseNotes, $name, $draft, null !== $prereleaseIdentifier, $branchSha);
         } catch (TagCreationException $e) {
@@ -314,6 +329,17 @@ class CreateRelease extends BaseCommand
         $output->writeln(sprintf('Release created: <info>%s</info>', $release->htmlUrl));
 
         return self::SUCCESS;
+    }
+
+    private function validateRelease(InputInterface $input, OutputInterface $output, Repository $repository, Branch $branch, Version $version, string $commitSha): void
+    {
+        if ($input->getOption('skip-pre-release-checks')) {
+            $output->writeln('<comment>Skipping configured pre-release checks (--skip-pre-release-checks).</comment>');
+
+            return;
+        }
+
+        $this->config->validateRelease($repository, $branch, $version, $commitSha);
     }
 
     private function confirmRelease(InputInterface $input, OutputInterface $output, string $prompt): bool
