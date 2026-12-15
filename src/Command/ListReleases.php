@@ -21,7 +21,7 @@ use function strcmp;
 )]
 final class ListReleases extends BaseCommand
 {
-    public const string NAME = 'list';
+    public const string NAME = 'release:list';
 
     protected function commandHelp(): string
     {

@@ -34,7 +34,7 @@ class CommandsTest extends TestCase
         $display = $commandTester->getDisplay();
 
         $this->assertStringContainsString('Test app', $display);
-        $this->assertStringContainsString('Available commands:', $display);
+        $this->assertStringContainsString('Setup:', $display);
 
         $this->assertStringContainsString('aliased', $display);
         $this->assertStringContainsString('An aliased command', $display);
@@ -55,10 +55,10 @@ class CommandsTest extends TestCase
 
         $display = $commandTester->getDisplay();
 
-        $this->assertStringContainsString('Available commands:', $display);
+        $this->assertStringContainsString('Setup:', $display);
         $this->assertStringContainsString('Other commands:', $display);
 
-        $ownHeading = strpos($display, 'Available commands:');
+        $ownHeading = strpos($display, 'Setup:');
         $otherHeading = strpos($display, 'Other commands:');
         $aliased = strpos($display, 'aliased');
         $help = strpos($display, 'help');

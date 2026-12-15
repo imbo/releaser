@@ -33,7 +33,7 @@ composer global config bin-dir --absolute -q
 Set `GITHUB_TOKEN` or authenticate with `gh auth login`, then preview a release:
 
 ```bash
-imbo-releaser create --repository owner/repo --branch main --dry-run --no-interaction
+imbo-releaser release:create --repository owner/repo --branch main --dry-run --no-interaction
 ```
 
 Replace `owner/repo` and `main` with your GitHub repository and release branch. The preview shows the calculated version and release notes without creating a tag or release. The tool uses the GitHub API; it does not require a local checkout.

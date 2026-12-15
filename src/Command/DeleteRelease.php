@@ -26,7 +26,7 @@ use function sprintf;
 )]
 final class DeleteRelease extends BaseCommand
 {
-    public const string NAME = 'delete';
+    public const string NAME = 'release:delete';
 
     private ?Release $selectedRelease = null;
 
@@ -201,7 +201,7 @@ final class DeleteRelease extends BaseCommand
             $tagDeleted = $this->gitHubClient->deleteTag($repository, $version, !$tagOnly);
         } catch (RuntimeException $e) {
             if (!$tagOnly) {
-                throw new RuntimeException(sprintf('Failed to delete tag "%s" after deleting its GitHub release. The release was deleted, but the tag remains. Retry with: imbo-releaser delete --repository %s --tag-only -- %s', $version, escapeshellarg((string) $repository), escapeshellarg((string) $version)), previous: $e);
+                throw new RuntimeException(sprintf('Failed to delete tag "%s" after deleting its GitHub release. The release was deleted, but the tag remains. Retry with: imbo-releaser %s --repository %s --tag-only -- %s', $version, self::NAME, escapeshellarg((string) $repository), escapeshellarg((string) $version)), previous: $e);
             }
 
             throw $e;

@@ -31,12 +31,12 @@ If neither source provides a token, the application will exit with an error.
 
 For a fine-grained personal access token, select the repository you want to work with and grant these repository permissions:
 
-| Command                           | Permissions                                           |
-| --------------------------------- | ----------------------------------------------------- |
-| `list`                            | **Contents: Read**                                    |
-| `create --dry-run`                | **Contents: Read**, **Pull requests: Read**           |
-| `create`                          | **Contents: Read and write**, **Pull requests: Read** |
-| `delete` (including `--tag-only`) | **Contents: Read and write**                          |
+| Command                                   | Permissions                                           |
+| ----------------------------------------- | ----------------------------------------------------- |
+| `release:list`                            | **Contents: Read**                                    |
+| `release:create --dry-run`                | **Contents: Read**, **Pull requests: Read**           |
+| `release:create`                          | **Contents: Read and write**, **Pull requests: Read** |
+| `release:delete` (including `--tag-only`) | **Contents: Read and write**                          |
 
 A classic personal access token needs the `public_repo` scope for public repositories or the `repo` scope for private repositories when creating or deleting releases and tags. The account owning the token must also have write access to the repository. Organization policies and repository rules can impose additional restrictions.
 
@@ -55,20 +55,20 @@ Specify repositories as plain `owner/repo` names, not URLs or URL-encoded values
 For non-interactive environments such as CI, pass `--no-interaction` (or `-n`) and provide every value that would otherwise be prompted for. For example:
 
 ```bash
-imbo-releaser create --no-interaction --no-edit --repository owner/repo --branch main
+imbo-releaser release:create --no-interaction --no-edit --repository owner/repo --branch main
 ```
 
 ### Create a new release
 
 ```bash
-imbo-releaser create --help
+imbo-releaser release:create --help
 ```
 
 This command calculates the next version, generates release notes from the pull requests merged since the previous release, and creates an annotated Git tag and a GitHub release. In interactive mode, it opens your editor so you can review and adjust the notes. On Windows or when the terminal does not support TTY mode, it shows the generated notes in the terminal instead. Pass `--no-edit` to skip this review step.
 
 The command asks for confirmation before creating anything. At the confirmation prompt, pressing Enter accepts the default (Yes), but closing stdin without an answer aborts the release. Pass `--no-interaction` to skip confirmation in automation.
 
-Before fetching pull requests, the application resolves the selected branch to a commit identifier. Release calculation and tag creation use this same snapshot, even if the branch advances while you review the notes. Changes merged after the snapshot are left for a later release. This also applies to dry runs, but a separate `create` invocation resolves a new snapshot.
+Before fetching pull requests, the application resolves the selected branch to a commit identifier. Release calculation and tag creation use this same snapshot, even if the branch advances while you review the notes. Changes merged after the snapshot are left for a later release. This also applies to dry runs, but a separate `release:create` invocation resolves a new snapshot.
 
 Projects can configure optional [pre-release checks](configuration.md#pre-release-checks), such as requiring successful GitHub workflows for the selected snapshot. These checks run immediately before tag creation, after confirmation, and also before a dry-run preview. A failed check stops the release without creating a tag or GitHub release; resolve the reported prerequisite and retry.
 
@@ -86,11 +86,11 @@ As required by [Semantic Versioning](https://semver.org/spec/v2.0.0.html#spec-it
 
 Pass `--dry-run` to preview the calculated release and release notes without creating a tag or release.
 
-If no eligible pull requests are found, run `create` with `-v` to see which pull requests were skipped and why. Reasons include invalid Conventional Commit messages, configuration filters, missing merge commit IDs, commits outside the branch snapshot, or commits already included in the previous tag.
+If no eligible pull requests are found, run `release:create` with `-v` to see which pull requests were skipped and why. Reasons include invalid Conventional Commit messages, configuration filters, missing merge commit IDs, commits outside the branch snapshot, or commits already included in the previous tag.
 
 If release creation reports an error after creating a tag, inspect GitHub releases, including drafts, before deleting the tag or retrying: the release may already exist despite the error. The application does not automatically retry creation or delete the tag.
 
-If tag-reference creation cannot be confirmed, the tag may already exist even though GitHub release creation was not attempted. Inspect the repository's tags and releases, including drafts, before retrying. An existing stable tag will be treated as a previous release, potentially leaving its changes out of the next release. If you confirm that the tag is an orphan from the failed attempt and has no release, remove it using the printed `delete --tag-only` recovery command before retrying. Do not delete a tag belonging to an existing release.
+If tag-reference creation cannot be confirmed, the tag may already exist even though GitHub release creation was not attempted. Inspect the repository's tags and releases, including drafts, before retrying. An existing stable tag will be treated as a previous release, potentially leaving its changes out of the next release. If you confirm that the tag is an orphan from the failed attempt and has no release, remove it using the printed `release:delete --tag-only` recovery command before retrying. Do not delete a tag belonging to an existing release.
 
 ### Example release workflow
 
@@ -107,28 +107,28 @@ gh pr merge --merge --delete-branch
 After the pull request is merged, create a release candidate. With a latest stable tag of `v1.2.3`, the feature pull request makes the next version `v1.3.0`:
 
 ```bash
-imbo-releaser create --repository owner/repo --branch main --prerelease rc --name "Version 1.3 release candidate"
+imbo-releaser release:create --repository owner/repo --branch main --prerelease rc --name "Version 1.3 release candidate"
 # Creates the v1.3.0-rc.1 tag and GitHub prerelease
 ```
 
 Run the same command after further changes to create the next candidate:
 
 ```bash
-imbo-releaser create --repository owner/repo --branch main --prerelease rc --name "Version 1.3 release candidate"
+imbo-releaser release:create --repository owner/repo --branch main --prerelease rc --name "Version 1.3 release candidate"
 # Creates the v1.3.0-rc.2 tag and GitHub prerelease
 ```
 
 When the candidate is ready to publish, omit `--prerelease` to create the stable release:
 
 ```bash
-imbo-releaser create --repository owner/repo --branch main --name "Version 1.3"
+imbo-releaser release:create --repository owner/repo --branch main --name "Version 1.3"
 # Creates the v1.3.0 tag and GitHub release
 ```
 
 ### List existing releases
 
 ```bash
-imbo-releaser list --help
+imbo-releaser release:list --help
 ```
 
 This command lists releases whose tags match the supported version format, including prereleases and custom prefixes such as `1.2.3`, `v1.2.3-rc.1`, and `release-1.2.3`. Releases with tags such as `nightly` are not listed. The table includes the release name, tag name, and publication date, with the most recently published releases first. The date is when the release was published on GitHub, rather than when its commit was created.
@@ -140,12 +140,12 @@ Releases without a name are displayed using their tag name.
 ### Delete a release
 
 ```bash
-imbo-releaser delete --help
+imbo-releaser release:delete --help
 ```
 
 This command deletes a GitHub release and its associated Git tag. If no version is given, you are prompted to select a release to delete.
 
-Both the version argument and the selection list use the same supported version tags as `list`, including prereleases and custom prefixes. Tags such as `nightly` are not supported, including when using `--tag-only`. Supply the exact tag name, including any prefix.
+Both the version argument and the selection list use the same supported version tags as `release:list`, including prereleases and custom prefixes. Tags such as `nightly` are not supported, including when using `--tag-only`. Supply the exact tag name, including any prefix.
 
 Draft releases are supported too: supply their tag name as the version or select them from the list. Your token must have access to the draft.
 
@@ -156,7 +156,7 @@ Pass `-d` or `--dry-run` with a version to preview the deletion without deleting
 The GitHub release and its tag are deleted in separate steps. If the release is deleted but deleting the tag fails, remove the remaining tag with:
 
 ```bash
-imbo-releaser delete --repository owner/repo --tag-only -- 1.2.3
+imbo-releaser release:delete --repository owner/repo --tag-only -- 1.2.3
 ```
 
 Recovery commands printed after a partial creation or deletion failure include the original repository so they do not depend on your default repository configuration.
