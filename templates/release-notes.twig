@@ -1,5 +1,6 @@
 {% for group, prs in groupedPullRequests %}
 ## {{ group }}
+
 {% for pr in prs %}
 * {{ pr.message.type }}{% if pr.message.scope %}({{ pr.message.scope }}){% endif %}{% if pr.message.hasBreakingChanges %}!{% endif %}: {{ pr.message.description }}{% if pr.user %} by @{{ pr.user.login }}{% endif %} in {{ repository.url }}/pull/{{ pr.number }}
 {% for footer in pr.message.footers %}
@@ -14,6 +15,7 @@
 {% endfor %}
 {% if newContributors|length %}
 ## New Contributors
+
 {% for username, pr in newContributors %}
 * @{{ username }} made their first contribution in {{ repository.url }}/pull/{{ pr.number }}
 {% endfor %}

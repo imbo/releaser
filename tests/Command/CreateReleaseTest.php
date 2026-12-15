@@ -708,6 +708,7 @@ class CreateReleaseTest extends TestCase
         $release = json_decode((string) $history[6]['request']->getBody(), true);
         $releaseNotes = <<<RELEASE_NOTES
         ## New Features 🚀
+
         * feat(API)!: replace the client by @alice in https://github.com/owner/repo/pull/1
 
           **BREAKING CHANGE:** Use `NewClient<T>` instead.
@@ -718,6 +719,7 @@ class CreateReleaseTest extends TestCase
 
 
         ## Bug Fixes 🐛
+
         * fix!: remove the old option by @bob in https://github.com/owner/repo/pull/2
 
           **BREAKING CHANGE:** Use the replacement option.
@@ -726,6 +728,7 @@ class CreateReleaseTest extends TestCase
         * fix(cache): correct expiry by @bob in https://github.com/owner/repo/pull/4
 
         ## New Contributors
+
         * @alice made their first contribution in https://github.com/owner/repo/pull/1
         * @bob made their first contribution in https://github.com/owner/repo/pull/2
 
@@ -841,9 +844,11 @@ class CreateReleaseTest extends TestCase
 
         $releaseNotes = <<<RELEASE_NOTES
         ## New Features 🚀
+
         * feat: support `Map<K, V>` & "quoted values" by @johndoe in https://github.com/owner/repo/pull/123
 
         ## New Contributors
+
         * @johndoe made their first contribution in https://github.com/owner/repo/pull/123
 
         **Full Changelog**: https://github.com/owner/repo/commits/v0.1.0-rc.2
@@ -1439,7 +1444,7 @@ class CreateReleaseTest extends TestCase
         $this->assertStringNotContainsString('change on another branch', $display);
         if ($knownAuthor) {
             $this->assertStringContainsString('fix: correct a typo by @alice', $display);
-            $this->assertStringContainsString('## New Contributors'."\n".'* @alice made their first contribution in https://github.com/owner/repo/pull/2', $display);
+            $this->assertStringContainsString('## New Contributors'."\n\n".'* @alice made their first contribution in https://github.com/owner/repo/pull/2', $display);
         } else {
             $this->assertStringNotContainsString('## New Contributors', $display);
         }
@@ -1596,9 +1601,11 @@ class CreateReleaseTest extends TestCase
         $this->assertStringContainsString('Release notes:', $commandTester->getDisplay());
         $releaseNotes = <<<RELEASE_NOTES
         ## New Features 🚀
+
         * feat: preserve `<info>value</info>` and `<error>message</error>` by @user1 in https://github.com/owner/repo/pull/1
 
         ## New Contributors
+
         * @user1 made their first contribution in https://github.com/owner/repo/pull/1
 
         **Full Changelog**: https://github.com/owner/repo/commits/v0.1.0
