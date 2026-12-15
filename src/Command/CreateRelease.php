@@ -42,9 +42,9 @@ use const PHP_INT_MAX;
     name: CreateRelease::NAME,
     description: 'Create a new release',
 )]
-class CreateRelease extends BaseCommand
+final class CreateRelease extends BaseCommand
 {
-    public const NAME = 'create';
+    public const string NAME = 'create';
 
     /**
      * Configure the command options and arguments.

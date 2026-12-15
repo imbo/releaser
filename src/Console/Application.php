@@ -23,6 +23,7 @@ class Application extends BaseApplication
         $this->addCommand(new Command\Commands());
         $this->addCommand(new Command\CreateRelease($gitHubClient));
         $this->addCommand(new Command\DeleteRelease($gitHubClient));
+        $this->addCommand(new Command\InitConfig());
         $this->addCommand(new Command\ListReleases($gitHubClient));
         $this->setDefaultCommand(Command\Commands::NAME);
     }

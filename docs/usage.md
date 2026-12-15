@@ -46,6 +46,8 @@ See GitHub's [personal access token documentation](https://docs.github.com/en/au
 
 ## Commands
 
+Use [`init`](configuration.md#generate-a-configuration) to generate a project configuration file in the current directory. It does not contact GitHub or require authentication.
+
 The commands described below share a few common options, most notably `--repository` / `-r` for specifying the GitHub repository and `--config` / `-c` for pointing to a configuration file. If you omit `--config`, the application looks for a configuration file in the [default locations](configuration.md#where-the-configuration-is-loaded-from). If you omit `--repository`, it uses the repository from your configuration or asks you to enter one when running interactively. Run any command with `--help` to see all available options and arguments.
 
 Specify repositories as plain `owner/repo` names, not URLs or URL-encoded values. Owners may contain ASCII letters, digits, and internal hyphens or underscores (for Enterprise Managed Users); repository names may contain ASCII letters, digits, dots, underscores, and hyphens, but cannot be `.` or `..`. Invalid names, including query strings and fragments such as `owner/repo#123`, are rejected with exit code `2` before any API request.

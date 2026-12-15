@@ -8,38 +8,25 @@ use ImboReleaser\Exception\InvalidArgumentException;
 use Symfony\Component\Filesystem\Path;
 use Throwable;
 
-use function getenv;
-use function is_string;
-use function rtrim;
 use function sprintf;
 
 use const DIRECTORY_SEPARATOR;
 
 final class Resolver
 {
-    /**
-     * Name of the directory used to store the configuration file in the user's config directory.
-     */
-    private const string CONFIG_DIR_NAME = 'imbo-releaser';
-
-    /**
-     * Name of the configuration file looked for in the user's config directory.
-     */
-    private const string CONFIG_DIR_FILE = 'config.php';
+    public const string LOCAL_CONFIG_FILE = '.imbo-releaser.php';
+    public const string SHARED_CONFIG_FILE = '.imbo-releaser.dist.php';
 
     private ?ConfigInterface $config = null;
     private ?string $configFilePath = null;
     private readonly string $cwd;
-    private readonly ?string $configHome;
 
     /**
-     * @param ?string $cwd        The current working directory used to resolve relative config files. Defaults to the process working directory.
-     * @param ?string $configHome The user's configuration directory used to locate a global config file. Defaults to $XDG_CONFIG_HOME or ~/.config.
+     * @param ?string $cwd The current working directory used to resolve relative config files. Defaults to the process working directory.
      */
-    public function __construct(private readonly ConfigInterface $defaultConfig = new Config(), ?string $cwd = null, ?string $configHome = null)
+    public function __construct(private readonly ConfigInterface $defaultConfig = new Config(), ?string $cwd = null)
     {
         $this->cwd = $cwd ?? getcwd() ?: '';
-        $this->configHome = $configHome ?? $this->defaultConfigHome();
     }
 
     /**
@@ -67,7 +54,7 @@ final class Resolver
             return $this->config;
         }
 
-        foreach ($this->candidateFiles() as $candidate) {
+        foreach ([self::LOCAL_CONFIG_FILE, self::SHARED_CONFIG_FILE] as $candidate) {
             $file = $this->loadConfigFile($candidate);
             if (null !== $file) {
                 [$this->config, $this->configFilePath] = $file;
@@ -83,47 +70,6 @@ final class Resolver
     public function configFilePath(): ?string
     {
         return $this->configFilePath;
-    }
-
-    /**
-     * Get the list of candidate configuration files to look for, in order of precedence.
-     *
-     * @return list<string>
-     */
-    private function candidateFiles(): array
-    {
-        $candidates = [
-            '.imbo-releaser.php',
-            '.imbo-releaser.dist.php',
-        ];
-
-        if (null !== $this->configHome) {
-            $candidates[] = rtrim($this->configHome, DIRECTORY_SEPARATOR)
-                .DIRECTORY_SEPARATOR.self::CONFIG_DIR_NAME
-                .DIRECTORY_SEPARATOR.self::CONFIG_DIR_FILE;
-        }
-
-        return $candidates;
-    }
-
-    /**
-     * Resolve the user's configuration directory.
-     *
-     * Uses $XDG_CONFIG_HOME if set, otherwise falls back to $HOME/.config.
-     */
-    private function defaultConfigHome(): ?string
-    {
-        $xdgConfigHome = getenv('XDG_CONFIG_HOME');
-        if (is_string($xdgConfigHome) && '' !== $xdgConfigHome) {
-            return $xdgConfigHome;
-        }
-
-        $home = getenv('HOME');
-        if (is_string($home) && '' !== $home) {
-            return $home.DIRECTORY_SEPARATOR.'.config';
-        }
-
-        return null;
     }
 
     /**

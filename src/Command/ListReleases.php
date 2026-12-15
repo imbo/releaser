@@ -19,9 +19,9 @@ use function strcmp;
     name: ListReleases::NAME,
     description: 'List releases',
 )]
-class ListReleases extends BaseCommand
+final class ListReleases extends BaseCommand
 {
-    public const NAME = 'list';
+    public const string NAME = 'list';
 
     protected function commandHelp(): string
     {

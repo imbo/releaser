@@ -23,9 +23,9 @@ use function str_starts_with;
     help: 'This command shows all available commands.',
     hidden: true,
 )]
-class Commands extends Command
+final class Commands extends Command
 {
-    public const NAME = 'commands';
+    public const string NAME = 'commands';
 
     /**
      * Execute the command's main logic.

@@ -24,9 +24,9 @@ use function sprintf;
     name: DeleteRelease::NAME,
     description: 'Delete a release',
 )]
-class DeleteRelease extends BaseCommand
+final class DeleteRelease extends BaseCommand
 {
-    public const NAME = 'delete';
+    public const string NAME = 'delete';
 
     private ?Release $selectedRelease = null;
 
