@@ -85,16 +85,14 @@ final class Commands extends Command
     }
 
     /**
-     * Get the visible commands grouped by origin, sorted by name within each group.
-     *
-     * Commands defined by this application (namespaced under "ImboReleaser\") are separated from
-     * commands provided by Symfony.
+     * Group the visible commands into release, setup, and built-in commands.
      *
      * @return array<string,list<Command>>
      */
     private function getCommandGroups(Application $application): array
     {
         $own = [];
+        $release = [];
         $other = [];
 
         foreach ($application->all() as $command) {
@@ -102,7 +100,9 @@ final class Commands extends Command
                 continue;
             }
 
-            if (str_starts_with($command::class, 'ImboReleaser\\')) {
+            if (str_starts_with($command->getName(), 'release:')) {
+                $release[$command->getName()] = $command;
+            } elseif (str_starts_with($command::class, 'ImboReleaser\\')) {
                 $own[$command->getName()] = $command;
             } else {
                 $other[$command->getName()] = $command;
@@ -110,10 +110,12 @@ final class Commands extends Command
         }
 
         ksort($own);
+        ksort($release);
         ksort($other);
 
         return [
-            'Available commands:' => array_values($own),
+            'Release commands:' => array_values($release),
+            'Setup:' => array_values($own),
             'Other commands:' => array_values($other),
         ];
     }

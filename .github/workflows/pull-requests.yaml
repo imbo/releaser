@@ -46,7 +46,7 @@ jobs:
       - run: composer install
       - run: composer run test
       - run: php imbo-releaser --version
-      - run: php imbo-releaser create --help
+      - run: php imbo-releaser release:create --help
   code-quality:
     name: Code quality / PHP 8.3
     runs-on: ubuntu-26.04

@@ -229,7 +229,7 @@ class DeleteReleaseTest extends TestCase
         $command = $this->createCommand($guzzleClient, $config);
         $commandTester = new CommandTester($command);
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('The release was deleted, but the tag remains. Retry with: imbo-releaser delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg('1.0.0'));
+        $this->expectExceptionMessage('The release was deleted, but the tag remains. Retry with: imbo-releaser release:delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg('1.0.0'));
         $commandTester->execute(['--repository' => 'owner/repo', 'version' => '1.0.0'], ['interactive' => false]);
     }
 
@@ -283,7 +283,7 @@ class DeleteReleaseTest extends TestCase
         $tester = new CommandTester($this->createCommand($guzzleClient));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Retry with: imbo-releaser delete --repository '.escapeshellarg($repository).' --tag-only -- '.escapeshellarg($version));
+        $this->expectExceptionMessage('Retry with: imbo-releaser release:delete --repository '.escapeshellarg($repository).' --tag-only -- '.escapeshellarg($version));
         $tester->execute(['--repository' => $repository, 'version' => $version], ['interactive' => false]);
     }
 
@@ -303,7 +303,7 @@ class DeleteReleaseTest extends TestCase
         $tester = new CommandTester($this->createCommand($guzzleClient, $config));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Retry with: imbo-releaser delete --repository '.escapeshellarg('configured/repo').' --tag-only -- '.escapeshellarg('1.0.0'));
+        $this->expectExceptionMessage('Retry with: imbo-releaser release:delete --repository '.escapeshellarg('configured/repo').' --tag-only -- '.escapeshellarg('1.0.0'));
         $tester->execute(['version' => '1.0.0'], ['interactive' => false]);
     }
 
@@ -425,7 +425,7 @@ class DeleteReleaseTest extends TestCase
         $tester = new CommandTester($this->createCommand($guzzleClient));
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Retry with: imbo-releaser delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg('v1.0.0'));
+        $this->expectExceptionMessage('Retry with: imbo-releaser release:delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg('v1.0.0'));
         try {
             $tester->execute(['--repository' => 'owner/repo', 'version' => 'v1.0.0'], ['interactive' => false]);
         } finally {

@@ -120,7 +120,7 @@ For example, someone is not listed if an earlier pull request was already releas
 
 Pull request entries include their scopes and mark breaking changes with `!`. Text from `BREAKING CHANGE` or `BREAKING-CHANGE` footers appears beneath the entry, including any migration guidance provided there.
 
-To use a custom template, either override `template()` in your config or pass `--template` on the command line when running the `create` command.
+To use a custom template, either override `template()` in your config or pass `--template` on the command line when running `release:create`.
 
 Templates produce Markdown, so characters such as `<`, `>`, and `&` are preserved rather than converted to HTML entities. This keeps code examples and links intact.
 
@@ -168,7 +168,7 @@ Configured main branches (`main` and `master` by default) and branches with cust
 
 ### Numeric limits
 
-Major, minor, and patch components must not exceed PHP's `PHP_INT_MAX` (`9223372036854775807` on 64-bit PHP). Tags with larger components are ignored when scanning the repository. Explicitly supplying one to `delete`, including with `--tag-only`, returns exit code `2` before making API requests; the version is never silently changed to fit the limit.
+Major, minor, and patch components must not exceed PHP's `PHP_INT_MAX` (`9223372036854775807` on 64-bit PHP). Tags with larger components are ignored when scanning the repository. Explicitly supplying one to `release:delete`, including with `--tag-only`, returns exit code `2` before making API requests; the version is never silently changed to fit the limit.
 
 Release creation fails with exit code `1` before creating a tag or release if a required version increment would exceed this limit, or if the matching prerelease sequence number is already at or above the limit.
 

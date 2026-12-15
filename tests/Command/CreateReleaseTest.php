@@ -1660,7 +1660,7 @@ class CreateReleaseTest extends TestCase
             $this->assertStringContainsString('https://github.com/owner/repo/releases', $e->getMessage());
             $this->assertStringContainsString('An existing stable tag will be treated as a previous release on retry', $e->getMessage());
             $this->assertStringContainsString('Only if it is an orphaned tag from this attempt', $e->getMessage());
-            $this->assertStringContainsString('imbo-releaser delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg("-release'&v1.2.3"), $e->getMessage());
+            $this->assertStringContainsString('imbo-releaser release:delete --repository '.escapeshellarg('owner/repo').' --tag-only -- '.escapeshellarg("-release'&v1.2.3"), $e->getMessage());
             $this->assertStringNotContainsString('was created', $e->getMessage());
         }
 
@@ -1724,7 +1724,7 @@ class CreateReleaseTest extends TestCase
             $this->assertStringContainsString('Inspect releases, including drafts, before deleting the tag or retrying', $e->getMessage());
             $this->assertStringContainsString("Tag \"-release'&v1.2.3\"", $e->getMessage());
             $this->assertStringContainsString('https://github.com/owner/repo/releases', $e->getMessage());
-            $this->assertStringContainsString('imbo-releaser list --repository '.escapeshellarg('owner/repo'), $e->getMessage());
+            $this->assertStringContainsString('imbo-releaser release:list --repository '.escapeshellarg('owner/repo'), $e->getMessage());
         }
         $this->assertCount(7, $history);
         $this->assertSame('POST', $history[6]['request']->getMethod());

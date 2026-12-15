@@ -25,8 +25,21 @@ class ApplicationTest extends TestCase
         $exitCode = $tester->run([]);
 
         $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertStringContainsString('Available commands:', $tester->getDisplay());
         $this->assertStringContainsString('Generate a project release configuration', $tester->getDisplay());
+        $this->assertMatchesRegularExpression('/Release commands:\s+release:create[^\n]*\nrelease:delete[^\n]*\nrelease:list[^\n]*\s+Setup:\s+init[^\n]*\s+Other commands:/', $tester->getDisplay());
+    }
+
+    public function testListsTheReleaseNamespaceThroughTheBuiltInListCommand(): void
+    {
+        $application = $this->getApplication();
+        $application->setAutoExit(false);
+        $tester = new ApplicationTester($application);
+
+        $this->assertSame(Command::SUCCESS, $tester->run(['command' => 'list', 'namespace' => 'release']));
+        $this->assertStringContainsString('release:create', $tester->getDisplay());
+        $this->assertStringContainsString('release:delete', $tester->getDisplay());
+        $this->assertStringContainsString('release:list', $tester->getDisplay());
+        $this->assertStringNotContainsString('Generate a project release configuration', $tester->getDisplay());
     }
 
     /**
@@ -48,7 +61,7 @@ class ApplicationTest extends TestCase
         $tester = new ApplicationTester($application);
 
         $this->assertSame(Command::FAILURE, $tester->run([
-            'command' => 'list', '--repository' => 'owner/repo', '--no-interaction' => true,
+            'command' => 'release:list', '--repository' => 'owner/repo', '--no-interaction' => true,
             '--config' => __DIR__.'/../fixtures/valid-custom-config-1.php',
         ]));
     }
