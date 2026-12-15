@@ -26,6 +26,7 @@ class ApplicationTest extends TestCase
 
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertStringContainsString('Available commands:', $tester->getDisplay());
+        $this->assertStringContainsString('Generate a project release configuration', $tester->getDisplay());
     }
 
     /**

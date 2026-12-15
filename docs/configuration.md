@@ -1,5 +1,23 @@
 # Configuration
 
+## Generate a configuration
+
+Run `imbo-releaser init` to generate `.imbo-releaser.dist.php` in the current directory. You can commit this file to share it with your team.
+
+The command asks for the GitHub repository, the default release branch, and an optional initial version. If the local Git `origin` points to GitHub, the command suggests that repository.
+
+Enter a branch such as `main` to save it as the default, or press Enter to leave it unset and choose a branch at release time. With `--no-interaction`, omit `--branch` to leave it unset. Leave the initial version blank to keep the built-in default (`v0.1.0`). An explicit initial version must be a stable version and only applies when there is no matching reachable stable tag.
+
+To generate the file without prompts, supply the repository explicitly:
+
+```bash
+imbo-releaser init --no-interaction --repository owner/repo --branch main --initial-version v1.0.0
+```
+
+The generated file contains no credentials. Interactive `init` previews the file and asks before writing. If `.imbo-releaser.dist.php` already exists, `init` exits without overwriting it.
+
+## Customize a configuration
+
 To customize behavior, provide a configuration file that returns an instance of `ImboReleaser\ConfigInterface`. The easiest approach is to extend the `ImboReleaser\Config` class, which holds the default configuration values, and override only what you need:
 
 ```php
@@ -46,9 +64,8 @@ You can choose a configuration file with the `--config` / `-c` option. Otherwise
 
 1. `.imbo-releaser.php` in the current working directory
 2. `.imbo-releaser.dist.php` in the current working directory
-3. `config.php` in your config home (`$XDG_CONFIG_HOME/imbo-releaser/config.php`, falling back to `~/.config/imbo-releaser/config.php`)
 
-Only the first file found is used; settings from different files are not combined. You can keep a personal configuration in your user configuration directory for projects that don't provide their own. A configuration file in the working directory is used instead when present. If none of these files exist, the built-in defaults are used.
+Only the first file found is used; settings from different files are not combined. If neither file exists, the built-in defaults are used.
 
 Configuration files are executable PHP. Only load files you trust, whether they are discovered automatically or selected with `--config`. The `--repository` option selects the GitHub repository; it does not fetch or select that repository's configuration file.
 

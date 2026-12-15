@@ -81,10 +81,8 @@ abstract class BaseCommand extends Command
 
         <comment>Configuration</comment>
           The <info>-c|--config</info> option takes a path to a configuration file. If it is not
-          specified, the command looks for a config file named
-          <info>.imbo-releaser[.dist].php</info> in the current working directory, falling back to
-          <info>config.php</info> in the <info>imbo-releaser</info> directory of your config home
-          (<info>$XDG_CONFIG_HOME</info> or <info>~/.config</info>).
+          specified, the command looks for <info>.imbo-releaser.php</info> and then
+          <info>.imbo-releaser.dist.php</info> in the current working directory.
 
         <comment>Exit codes</comment>
           <info>0</info> — success

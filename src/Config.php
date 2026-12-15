@@ -149,7 +149,7 @@ class Config implements ConfigInterface
 
     public function template(): string
     {
-        return dirname(__DIR__).DIRECTORY_SEPARATOR.'templates'.DIRECTORY_SEPARATOR.'default.twig';
+        return dirname(__DIR__).DIRECTORY_SEPARATOR.'templates'.DIRECTORY_SEPARATOR.'release-notes.twig';
     }
 
     public function pullRequestGroups(): array
