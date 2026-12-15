@@ -18,6 +18,21 @@ If reading from GitHub fails because of a connection problem, temporary server e
 
 Run `imbo-releaser` to see the available commands.
 
+## Shell completion
+
+Imbo Releaser can complete command and option names in Bash, Zsh, and Fish. A global Composer install provides the `completion` command, but each shell needs to load its generated script. Make sure `imbo-releaser` is on your `PATH` before loading completion.
+
+- **Bash:** Run `eval "$(imbo-releaser completion bash)"` in your current shell. Add the same line to `~/.bashrc` after your `PATH` setup to enable it in new shells.
+- **Zsh:** Run `eval "$(imbo-releaser completion zsh)"` in your current shell. Add the same line to `~/.zshrc` after your `PATH` setup and after `compinit` has run. If your Zsh configuration does not already initialize completion, put `autoload -Uz compinit && compinit` before the `eval` line.
+- **Fish:** Run `imbo-releaser completion fish | source` in your current shell. To enable it in new shells, save the generated script as `~/.config/fish/completions/imbo-releaser.fish`:
+
+  ```fish
+  mkdir -p ~/.config/fish/completions
+  imbo-releaser completion fish > ~/.config/fish/completions/imbo-releaser.fish
+  ```
+
+To try it, type `imbo-releaser release:cre` and press Tab. No GitHub token is needed for completion.
+
 ## Authentication
 
 Imbo Releaser requires a GitHub API token to interact with the GitHub API. It looks for a token in the following places, in order:
