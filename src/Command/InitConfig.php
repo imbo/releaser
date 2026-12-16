@@ -128,6 +128,8 @@ final class InitConfig extends Command
 
         $output->writeln(sprintf('Created %s.', $displayPath), OutputInterface::OUTPUT_RAW);
         $output->writeln('Review the generated configuration before using it to create a release.');
+        $output->writeln('For additional overrides, including tag prefixes, pull request filters, and release notes templates, see:');
+        $output->writeln('https://github.com/imbo/releaser/blob/main/docs/configuration.md');
 
         return self::SUCCESS;
     }

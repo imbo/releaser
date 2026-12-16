@@ -40,6 +40,7 @@ class InitConfigTest extends TestCase
         $this->assertSame(InitConfig::SUCCESS, $tester->execute([]));
         $this->assertStringContainsString('Preview of '.Resolver::SHARED_CONFIG_FILE, $tester->getDisplay());
         $this->assertStringContainsString('Review the generated configuration before using it to create a release.', $tester->getDisplay());
+        $this->assertStringContainsString('https://github.com/imbo/releaser/blob/main/docs/configuration.md', $tester->getDisplay());
         $this->assertStringContainsString('return \'owner/repo\';', $tester->getDisplay());
         $config = (new Resolver(cwd: $this->directory))->getConfig();
         $this->assertSame('owner/repo', $config->gitHubRepository());
