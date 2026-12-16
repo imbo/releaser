@@ -30,6 +30,13 @@ composer global config bin-dir --absolute -q
 
 To enable Tab completion after installation, see [Shell completion](docs/usage.md#shell-completion).
 
+To pin Imbo Releaser for a Composer project's release workflow, install it as a development dependency from the project root:
+
+```bash
+composer require --dev imbo/releaser
+vendor/bin/imbo-releaser # display available commands and options
+```
+
 ## Quick start
 
 Set `GITHUB_TOKEN` or authenticate with `gh auth login`, then preview a release:
