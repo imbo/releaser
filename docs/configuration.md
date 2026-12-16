@@ -38,6 +38,8 @@ return new class extends Config {
 };
 ```
 
+See [`ConfigInterface`](../src/ConfigInterface.php) for the available configuration hooks and [`Config`](../src/Config.php) for their defaults and the protected methods you can override.
+
 ## Extending default policies
 
 Override the protected default-provider methods to add to the built-in branch names, excluded usernames, or excluded pull request labels. Call the parent method to retain future defaults:
