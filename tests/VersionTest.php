@@ -25,6 +25,14 @@ class VersionTest extends TestCase
         $this->assertSame('v1.2.3', (string) new Version('v', 1, 2, 3));
     }
 
+    public function testWithPrefixReplacesOnlyThePrefix(): void
+    {
+        $version = Version::fromString('v1.2.3-rc.1+build.2');
+
+        $this->assertSame('release-1.2.3-rc.1+build.2', (string) $version->withPrefix('release-'));
+        $this->assertSame('v1.2.3-rc.1+build.2', (string) $version);
+    }
+
     public function testIncrementMajorResetsMinorAndPatch(): void
     {
         $version = new Version('v', 1, 2, 3);

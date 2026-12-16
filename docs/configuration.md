@@ -151,6 +151,30 @@ The default policy uses the highest matching stable tag whose commit is reachabl
 
 Tag names are unique across the repository. If the calculated tag already exists, even on a different branch, the command stops before creating a tag or release.
 
+### Tag prefix
+
+By default, `tagPrefix()` returns `TagPrefix::Inherit`. The default version calculation keeps the prefix of the previous release tag, or uses the configured initial version as-is when there is no previous release.
+
+To always use a lowercase `v` for new release tags, override `tagPrefix()` in your configuration:
+
+```php
+<?php declare(strict_types=1);
+
+use ImboReleaser\Config;
+use ImboReleaser\TagPrefix;
+
+return new class extends Config {
+    public function tagPrefix(): TagPrefix
+    {
+        return TagPrefix::V;
+    }
+};
+```
+
+For example, a breaking change after `2.3.0` produces `v3.0.0` while still using `2.3.0` as the previous release. The setting also applies to initial releases, prereleases, and `--dry-run` previews.
+
+Configurations that implement `ConfigInterface` directly must define `tagPrefix(): TagPrefix`. Return `TagPrefix::Inherit` to keep the existing behavior. Configurations extending `Config` inherit this default.
+
 ### Maintenance branch version bounds
 
 Release versions must stay within the version line named by a maintenance branch:

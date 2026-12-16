@@ -12,6 +12,7 @@ use ImboReleaser\GitHub\PullRequest;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
 use ImboReleaser\GitHub\Repository;
+use ImboReleaser\TagPrefix;
 use ImboReleaser\TemplateData;
 use ImboReleaser\Version;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -252,6 +253,10 @@ final class CreateRelease extends BaseCommand
         $nextVersion = null === $tag
             ? $this->config->initialVersion()
             : $this->config->determineNextVersion($tag, $pullRequestsInRelease);
+
+        if (TagPrefix::V === $this->config->tagPrefix()) {
+            $nextVersion = $nextVersion->withPrefix('v');
+        }
 
         if (null !== $prereleaseIdentifier) {
             $nextVersion = $this->nextPrereleaseVersion($nextVersion, $prereleaseIdentifier, $allTags);
