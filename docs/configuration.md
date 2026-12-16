@@ -173,7 +173,7 @@ return new class extends Config {
 };
 ```
 
-For example, a breaking change after `2.3.0` produces `v3.0.0` while still using `2.3.0` as the previous release. The setting also applies to initial releases, prereleases, and `--dry-run` previews.
+With `TagPrefix::V`, a breaking change after `2.3.0` produces `v3.0.0`. Return `TagPrefix::None` to omit the prefix: a breaking change after `v2.3.0` then produces `3.0.0`. Both settings keep the existing tag as the previous release and apply to initial releases, prereleases, and `--dry-run` previews.
 
 Configurations that implement `ConfigInterface` directly must define `tagPrefix(): TagPrefix`. Return `TagPrefix::Inherit` to keep the existing behavior. Configurations extending `Config` inherit this default.
 

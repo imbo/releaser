@@ -1352,6 +1352,9 @@ class CreateReleaseTest extends TestCase
     #[TestWith([TagPrefix::V, '2.3.0', null, 'v3.0.0'])]
     #[TestWith([TagPrefix::V, '2.3.0', 'rc', 'v3.0.0-rc.2'])]
     #[TestWith([TagPrefix::V, null, null, 'v0.1.0+build.1'])]
+    #[TestWith([TagPrefix::None, 'v2.3.0', null, '3.0.0'], 'remove the previous tag prefix')]
+    #[TestWith([TagPrefix::None, 'v2.3.0', 'rc', '3.0.0-rc.2'], 'remove the prefix from a prerelease')]
+    #[TestWith([TagPrefix::None, null, null, '0.1.0+build.1'], 'remove a custom initial version prefix')]
     public function testAppliesConfiguredTagPrefix(TagPrefix $prefix, ?string $previousTag, ?string $prerelease, string $expected): void
     {
         $tags = null === $previousTag ? [] : [['name' => $previousTag, 'commit' => ['sha' => 'tagSha']]];
@@ -1399,6 +1402,7 @@ class CreateReleaseTest extends TestCase
 
     #[TestWith([TagPrefix::Inherit, 'v1.0.0', 'v1.0.1'])]
     #[TestWith([TagPrefix::V, '1.0.0', 'v1.0.1'])]
+    #[TestWith([TagPrefix::None, 'v1.0.0', '1.0.1'])]
     public function testReleaseWithExistingTag(TagPrefix $prefix, string $previousTag, string $expected): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(

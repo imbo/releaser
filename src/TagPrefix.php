@@ -5,5 +5,6 @@ namespace ImboReleaser;
 enum TagPrefix
 {
     case Inherit;
+    case None;
     case V;
 }
