@@ -19,7 +19,8 @@ interface ConfigInterface
     public function initialVersion(): Version;
 
     /**
-     * Choose whether to keep the calculated version's prefix or replace it with a lowercase v.
+     * Choose whether to keep the calculated version's prefix, replace it with a lowercase v, or
+     * remove it.
      */
     public function tagPrefix(): TagPrefix;
 

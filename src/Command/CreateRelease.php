@@ -254,9 +254,11 @@ final class CreateRelease extends BaseCommand
             ? $this->config->initialVersion()
             : $this->config->determineNextVersion($tag, $pullRequestsInRelease);
 
-        if (TagPrefix::V === $this->config->tagPrefix()) {
-            $nextVersion = $nextVersion->withPrefix('v');
-        }
+        $nextVersion = match ($this->config->tagPrefix()) {
+            TagPrefix::Inherit => $nextVersion,
+            TagPrefix::V => $nextVersion->withPrefix('v'),
+            TagPrefix::None => $nextVersion->withPrefix(''),
+        };
 
         if (null !== $prereleaseIdentifier) {
             $nextVersion = $this->nextPrereleaseVersion($nextVersion, $prereleaseIdentifier, $allTags);
