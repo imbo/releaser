@@ -31,6 +31,11 @@ final readonly class Version implements Stringable
         return ($this->prefix ?? '').$this->major.'.'.$this->minor.'.'.$this->patch.(null !== $this->prerelease ? '-'.$this->prerelease : '').(null !== $this->buildMetadata ? '+'.$this->buildMetadata : '');
     }
 
+    public function withPrefix(string $prefix): self
+    {
+        return new self($prefix, $this->major, $this->minor, $this->patch, $this->prerelease, $this->buildMetadata);
+    }
+
     public function incrementMajor(): self
     {
         if (PHP_INT_MAX === $this->major) {

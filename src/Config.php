@@ -23,6 +23,11 @@ class Config implements ConfigInterface
         return Version::fromString($this->initialVersionString());
     }
 
+    public function tagPrefix(): TagPrefix
+    {
+        return TagPrefix::Inherit;
+    }
+
     public function gitHubRepository(): ?string
     {
         return null;

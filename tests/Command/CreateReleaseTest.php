@@ -19,6 +19,7 @@ use ImboReleaser\GitHub\Client;
 use ImboReleaser\GitHub\ReleasePullRequest;
 use ImboReleaser\GitHub\ReleaseTag;
 use ImboReleaser\GitHub\Repository;
+use ImboReleaser\TagPrefix;
 use ImboReleaser\TestHttpClientTrait;
 use ImboReleaser\Version;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -201,7 +202,8 @@ class CreateReleaseTest extends TestCase
         );
         $config = $this->createMock(ConfigInterface::class);
         $config->method('template')->willReturn((new Config())->template());
-        $config->method('initialVersion')->willReturn(Version::fromString('v0.1.0'));
+        $config->method('initialVersion')->willReturn(Version::fromString('0.1.0'));
+        $config->method('tagPrefix')->willReturn(TagPrefix::V);
         $config->method('filterPullRequest')->willReturn(true);
         $config->expects($this->once())->method('validateRelease')
             ->with(Repository::fromString('owner/repo'), new Branch('main'), Version::fromString('v0.1.0'), 'snapshotSha');
@@ -1345,7 +1347,59 @@ class CreateReleaseTest extends TestCase
         $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true, '--skip-pre-release-checks' => $skipValidation], ['interactive' => false]);
     }
 
-    public function testReleaseWithExistingTag(): void
+    #[TestWith([TagPrefix::Inherit, '2.3.0', null, '3.0.0'])]
+    #[TestWith([TagPrefix::Inherit, 'v2.3.0', null, 'v3.0.0'])]
+    #[TestWith([TagPrefix::V, '2.3.0', null, 'v3.0.0'])]
+    #[TestWith([TagPrefix::V, '2.3.0', 'rc', 'v3.0.0-rc.2'])]
+    #[TestWith([TagPrefix::V, null, null, 'v0.1.0+build.1'])]
+    public function testAppliesConfiguredTagPrefix(TagPrefix $prefix, ?string $previousTag, ?string $prerelease, string $expected): void
+    {
+        $tags = null === $previousTag ? [] : [['name' => $previousTag, 'commit' => ['sha' => 'tagSha']]];
+        if (null !== $prerelease) {
+            $tags[] = ['name' => '3.0.0-rc.1', 'commit' => ['sha' => 'rcSha']];
+        }
+
+        $commits = [['sha' => 'mergeSha']];
+        [$guzzleClient, $history] = $this->getGuzzleClient(
+            new Response(200, [], $this->json(['commit' => ['sha' => 'snapshotSha']])),
+            $this->pullRequestsResponse([[
+                'number' => 1, 'author' => ['login' => 'alice'], 'title' => 'feat!: remove the old API',
+                'mergedAt' => '2026-01-01T00:00:00Z', 'baseRefName' => 'main',
+                'mergeCommit' => ['oid' => 'mergeSha'],
+            ]]),
+            new Response(200, [], $this->json($tags)),
+            new Response(200, [], $this->json(null === $previousTag ? $commits : ['status' => 'ahead', 'commits' => $commits])),
+        );
+        $config = new class($prefix) extends Config {
+            public function __construct(private readonly TagPrefix $prefix)
+            {
+            }
+
+            public function tagPrefix(): TagPrefix
+            {
+                return $this->prefix;
+            }
+
+            protected function initialVersionString(): string
+            {
+                return 'release-0.1.0+build.1';
+            }
+        };
+        $tester = new CommandTester($this->createCommand($guzzleClient, $config));
+        $input = ['--repository' => 'owner/repo', '--branch' => 'main', '--dry-run' => true];
+        if (null !== $prerelease) {
+            $input['--prerelease'] = $prerelease;
+        }
+        $tester->execute($input, ['interactive' => false]);
+
+        $this->assertSame(CreateRelease::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString(sprintf('"%s" with tag "%s"', $expected, $expected), $tester->getDisplay());
+        $this->assertCount(4, $history);
+    }
+
+    #[TestWith([TagPrefix::Inherit, 'v1.0.0', 'v1.0.1'])]
+    #[TestWith([TagPrefix::V, '1.0.0', 'v1.0.1'])]
+    public function testReleaseWithExistingTag(TagPrefix $prefix, string $previousTag, string $expected): void
     {
         [$guzzleClient, $history] = $this->getGuzzleClient(
             new Response(200, [], $this->json(['commit' => ['sha' => 'branchSha']])), // branch snapshot
@@ -1365,7 +1419,7 @@ class CreateReleaseTest extends TestCase
                 'baseRefName' => 'main',
             ]]), // pull requests (descending by date)
             new Response(200, [], $this->json([
-                ['name' => 'v1.0.0', 'commit' => ['sha' => 'tagsha']],
+                ['name' => $previousTag, 'commit' => ['sha' => 'tagsha']],
             ])), // tags
             new Response(200, [], $this->json([
                 'status' => 'ahead',
@@ -1374,13 +1428,23 @@ class CreateReleaseTest extends TestCase
             new Response(201, [], $this->json(['sha' => 'newTagSha'])), // tag object creation
             new Response(201), // tag reference creation
             new Response(201, [], $this->json([
-                'name' => 'v1.0.1',
-                'tag_name' => 'v1.0.1',
-                'html_url' => 'https://github.com/owner/repo/releases/tag/v1.0.1',
+                'name' => $expected,
+                'tag_name' => $expected,
+                'html_url' => 'https://github.com/owner/repo/releases/tag/'.$expected,
                 'created_at' => '2024-02-02T00:00:00Z',
             ])), // release creation
         );
-        $command = $this->createCommand($guzzleClient);
+        $config = new class($prefix) extends Config {
+            public function __construct(private readonly TagPrefix $prefix)
+            {
+            }
+
+            public function tagPrefix(): TagPrefix
+            {
+                return $this->prefix;
+            }
+        };
+        $command = $this->createCommand($guzzleClient, $config);
         $commandTester = new CommandTester($command);
         $commandTester->setInputs(['yes']);
         $commandTester->execute(['--repository' => 'owner/repo', '--branch' => 'main', '--no-edit' => true]);
@@ -1391,7 +1455,7 @@ class CreateReleaseTest extends TestCase
 
         /** @var array{tag:string} $tagData */
         $tagData = json_decode($history[4]['request']->getBody()->getContents(), true);
-        $this->assertSame('v1.0.1', $tagData['tag']);
+        $this->assertSame($expected, $tagData['tag']);
     }
 
     /**

@@ -19,6 +19,11 @@ interface ConfigInterface
     public function initialVersion(): Version;
 
     /**
+     * Choose whether to keep the calculated version's prefix or replace it with a lowercase v.
+     */
+    public function tagPrefix(): TagPrefix;
+
+    /**
      * Get the GitHub repository to use for the release process, in the format "owner/repo". If null
      * is returned, the user must specify a repository manually or by using the CLI option.
      */
